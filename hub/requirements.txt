@@ -6,6 +6,9 @@ PyQt6==6.6.1
 # JSON Schema Validation
 jsonschema==4.20.0
 
+# Windows Start Menu shortcut creation
+pywin32==311
+
 # Logging and utilities (included in Python stdlib, but listed for reference)
 # logging, logging.handlers, pathlib, json, etc.
 

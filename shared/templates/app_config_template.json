@@ -18,6 +18,13 @@
       "timeoutSeconds": 5
     }
   },
+  "shortcut": {
+    "displayName": "Sample App",
+    "startMenuFolder": "AVDeck",
+    "iconPath": "assets/sample-app.ico",
+    "arguments": [],
+    "workingDirectory": "."
+  },
   "settings": {
     "general": {},
     "appearance": {},

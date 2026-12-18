@@ -19,6 +19,7 @@ from src.core.app_manager import (
 )
 from src.core.app_package import AppPackageError
 from src.core.app_registry import AppRegistry
+from src.core.windows_shortcuts import ShortcutRecord
 
 
 class ResolverStub:
@@ -475,11 +476,66 @@ class AppManagerTests(unittest.TestCase):
                 ):
                     manager.update_app("sample-app", package)
 
+    def test_install_and_uninstall_manage_start_menu_shortcut(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            apps_path = root / "apps"
+            apps_path.mkdir()
+            shortcut = {
+                "displayName": "Sample App",
+                "startMenuFolder": "AVDeck",
+                "iconPath": "assets/sample.ico",
+                "arguments": [],
+                "workingDirectory": ".",
+            }
+            package_path = self._create_package(
+                root, shortcut=shortcut
+            )
+            shortcut_manager = Mock()
+            shortcut_manager.create.return_value = ShortcutRecord(
+                "AVDeck/Sample App.lnk"
+            )
+
+            with (
+                patch(
+                    "src.core.app_manager.get_resolver",
+                    return_value=ResolverStub(apps_path),
+                ),
+                patch(
+                    "src.core.app_manager.get_config_manager",
+                    return_value=ConfigManagerStub(apps_path),
+                ),
+                patch(
+                    "src.core.app_manager.WindowsShortcutManager",
+                    return_value=shortcut_manager,
+                ),
+            ):
+                manager = AppManager()
+                manager.install_app(package_path)
+                metadata = json.loads(
+                    (
+                        apps_path
+                        / "sample-app"
+                        / ".avdeck-install.json"
+                    ).read_text(encoding="utf-8")
+                )
+                manager.uninstall_app("sample-app")
+
+            self.assertEqual(
+                metadata["shortcut"]["relativePath"],
+                "AVDeck/Sample App.lnk",
+            )
+            shortcut_manager.create.assert_called_once()
+            shortcut_manager.remove.assert_called_once_with(
+                metadata["shortcut"]
+            )
+
     @staticmethod
     def _create_package(
         root: Path,
         version: str = "1.0.0",
         settings: dict | None = None,
+        shortcut: dict | None = None,
     ) -> Path:
         payload = {
             "src/main.py": b"print('sample')\n",
@@ -491,6 +547,7 @@ class AppManagerTests(unittest.TestCase):
                     "description": "Test package",
                     "installed": False,
                     "settings": settings or {},
+                    **({"shortcut": shortcut} if shortcut else {}),
                     "paths": {
                         "appRoot": "sample-app",
                         "configFile": "config.json",
@@ -517,7 +574,18 @@ class AppManagerTests(unittest.TestCase):
                 }
                 for path, content in payload.items()
             ],
+            **({"shortcut": shortcut} if shortcut else {}),
         }
+        if shortcut:
+            icon_path = "assets/sample.ico"
+            icon_content = b"icon"
+            payload[icon_path] = icon_content
+            manifest["files"].append(
+                {
+                    "path": icon_path,
+                    "sha256": hashlib.sha256(icon_content).hexdigest(),
+                }
+            )
         package_path = root / "sample.avdapp"
         with zipfile.ZipFile(package_path, "w") as archive:
             archive.writestr("manifest.json", json.dumps(manifest))

@@ -157,6 +157,15 @@ def validate_app_package(package_path: str | Path) -> ValidatedAppPackage:
                         f"Manifest {asset_type} is not a package file"
                     )
 
+            shortcut = manifest.get("shortcut")
+            if (
+                shortcut
+                and shortcut["iconPath"] not in expected_payload_files
+            ):
+                raise AppPackageError(
+                    "Manifest shortcut icon is not a package file"
+                )
+
             for declaration in declared_files:
                 checksum = hashlib.sha256(
                     archive.read(declaration["path"])

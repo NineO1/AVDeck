@@ -37,6 +37,7 @@ class App:
     data_dir: str = ""
     entry_point: str = ""
     handoff: Dict[str, Any] = field(default_factory=dict)
+    shortcut: Dict[str, Any] = field(default_factory=dict)
     
     # Process management
     process_id: int = -1
@@ -62,6 +63,7 @@ class App:
             'data_dir': self.data_dir,
             'entry_point': self.entry_point,
             'handoff': self.handoff,
+            'shortcut': self.shortcut,
             'process_id': self.process_id,
             'accepts_from': self.accepts_from,
             'output_types': self.output_types,
@@ -93,6 +95,7 @@ class App:
             data_dir=config.get('paths', {}).get('dataDir', ''),
             entry_point=config.get('entryPoint', ''),
             handoff=config.get('handoff', {}),
+            shortcut=config.get('shortcut', {}),
             accepts_from=capabilities.get('acceptsFrom', []),
             output_types=capabilities.get('outputTypes', []),
             metadata=config.get('settings', {})

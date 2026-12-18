@@ -99,6 +99,24 @@ class AppPackageTests(unittest.TestCase):
             with self.assertRaisesRegex(AppPackageError, "undeclared files"):
                 validate_app_package(package)
 
+    def test_shortcut_icon_must_be_a_package_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            package = self._create_package(
+                Path(temp_dir),
+                manifest_override={
+                    "shortcut": {
+                        "displayName": "Sample App",
+                        "startMenuFolder": "AVDeck",
+                        "iconPath": "assets/sample.ico",
+                    }
+                },
+            )
+
+            with self.assertRaisesRegex(
+                AppPackageError, "shortcut icon"
+            ):
+                validate_app_package(package)
+
 
 if __name__ == "__main__":
     unittest.main()

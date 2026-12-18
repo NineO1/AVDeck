@@ -26,6 +26,7 @@ from .app_package import (
 )
 from .app_registry import App, AppRegistry, AppStatus
 from .config_manager import get_config_manager
+from .windows_shortcuts import WindowsShortcutManager, WindowsShortcutError
 from ..utils.logger import get_logger
 from ..utils.path_resolver import get_resolver
 
@@ -101,6 +102,7 @@ class AppManager:
         self._config_manager = get_config_manager()
         self._registry = AppRegistry()
         self._running_processes: Dict[str, subprocess.Popen] = {}
+        self._shortcut_manager = WindowsShortcutManager()
 
         # Discover installed apps
         self._discover_apps()
@@ -197,6 +199,7 @@ class AppManager:
             tempfile.mkdtemp(prefix=f".{app_id}-staging-", dir=apps_path)
         )
         installed = False
+        shortcut_record = None
 
         try:
             extract_validated_app_package(package, staging_path)
@@ -231,6 +234,15 @@ class AppManager:
                         "Packaged app handoff config does not match the manifest"
                     )
                 config["handoff"] = manifest["handoff"]
+            if "shortcut" in manifest:
+                if (
+                    "shortcut" in config
+                    and config["shortcut"] != manifest["shortcut"]
+                ):
+                    raise AppPackageError(
+                        "Packaged app shortcut config does not match the manifest"
+                    )
+                config["shortcut"] = manifest["shortcut"]
             config.setdefault("paths", {})
             config["paths"]["appRoot"] = app_id
             config["paths"]["configFile"] = (
@@ -265,10 +277,29 @@ class AppManager:
             installed = True
 
             app = App.from_config(app_id, config)
+            if app.shortcut:
+                try:
+                    shortcut_record = self._shortcut_manager.create(
+                        app, target_path
+                    )
+                except WindowsShortcutError:
+                    if shortcut_record is not None:
+                        self._shortcut_manager.remove(shortcut_record)
+                    raise
+                if shortcut_record is not None:
+                    install_metadata["shortcut"] = shortcut_record.as_dict()
+                    (target_path / ".avdeck-install.json").write_text(
+                        json.dumps(
+                            install_metadata, indent=2, ensure_ascii=False
+                        ),
+                        encoding="utf-8",
+                    )
             self._registry.add_app(app)
             logger.info("Installed app %s version %s", app_id, app.version)
             return app
         except Exception:
+            if shortcut_record is not None:
+                self._shortcut_manager.remove(shortcut_record)
             if installed and target_path.exists():
                 shutil.rmtree(target_path)
             raise
@@ -327,12 +358,17 @@ class AppManager:
                 f"Could not prepare {app_id} for uninstall: {exc}"
             ) from exc
 
+        shortcut_record = metadata.get("shortcut")
         try:
+            if shortcut_record:
+                self._shortcut_manager.remove(shortcut_record)
             shutil.rmtree(uninstalling_path)
-        except OSError as exc:
+        except (OSError, WindowsShortcutError) as exc:
             try:
                 uninstalling_path.rename(app_path)
-            except OSError as restore_exc:
+                if shortcut_record and app.shortcut:
+                    self._shortcut_manager.create(app, app_path)
+            except (OSError, WindowsShortcutError) as restore_exc:
                 raise AppUninstallError(
                     f"Uninstall failed and {app_id} could not be restored: "
                     f"{restore_exc}"
@@ -444,9 +480,11 @@ class AppManager:
                     shutil.rmtree(app_path)
                 if backup_path.exists():
                     backup_path.rename(app_path)
+                    if current_app.shortcut:
+                        self._shortcut_manager.create(current_app, app_path)
                 self._registry.add_app(current_app)
                 self._config_manager.clear_cache(f"app:{app_id}")
-            except OSError as restore_exc:
+            except (OSError, WindowsShortcutError) as restore_exc:
                 raise AppUpdateError(
                     f"Update failed and the previous {app_id} version could "
                     f"not be restored: {restore_exc}"

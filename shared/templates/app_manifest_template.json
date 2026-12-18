@@ -19,6 +19,13 @@
       "timeoutSeconds": 5
     }
   },
+  "shortcut": {
+    "displayName": "Sample App",
+    "startMenuFolder": "AVDeck",
+    "iconPath": "assets/sample-app.ico",
+    "arguments": [],
+    "workingDirectory": "."
+  },
   "files": [
     {
       "path": "src/main.py",
@@ -26,6 +33,10 @@
     },
     {
       "path": "config.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "path": "assets/sample-app.ico",
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ],

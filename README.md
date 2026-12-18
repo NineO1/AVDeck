@@ -39,6 +39,7 @@ AVDeck is under active development. The current foundation includes:
 - Python 3.10 or later for development
 - `PyQt6`
 - `jsonschema`
+- `pywin32`
 
 ## Development setup
 
@@ -124,6 +125,15 @@ destination's declared capabilities, and either launches the destination with
 instance. Start from
 [`shared/templates/transfer_manifest_template.json`](shared/templates/transfer_manifest_template.json)
 when implementing an app's Send-to button.
+
+## Independent Windows app shortcuts
+
+An app package can declare a Start Menu shortcut with its own verified `.ico`
+file, display name, working directory, and launch arguments. On installation,
+AVDeck creates the app's shortcut under the current user's Start Menu. Updates
+replace the managed shortcut, and uninstall removes only the shortcut recorded
+in AVDeck install metadata. AVDeck does not create Desktop shortcuts or embed
+the user's Windows path in package data.
 
 ## Distribution goal
 
