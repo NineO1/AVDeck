@@ -36,10 +36,21 @@ class ResolverStub:
 
 
 class ConfigManagerStub:
-    def __init__(self, apps_path: Path) -> None:
+    def __init__(
+        self,
+        apps_path: Path,
+        install_paths: dict[str, str] | None = None,
+    ) -> None:
         self.apps_path = apps_path
+        self.install_paths = install_paths or {}
 
     def load_config(self, config_name: str) -> dict:
+        if config_name == "hub":
+            return {
+                "apps": {
+                    "installPaths": self.install_paths,
+                }
+            }
         app_id = config_name.split(":", 1)[1]
         with (self.apps_path / app_id / "config.json").open(
             encoding="utf-8-sig"
@@ -50,7 +61,7 @@ class ConfigManagerStub:
     def validate_config(config: dict, config_name: str) -> bool:
         return (
             config_name == "app"
-            and config.get("appId") == "sample-app"
+            and bool(config.get("appId"))
             and bool(config.get("version"))
         )
 
@@ -60,6 +71,9 @@ class ConfigManagerStub:
 
 
 class AppManagerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        AppManager._instance = None
+
     def tearDown(self) -> None:
         AppManager._instance = None
 
@@ -192,6 +206,39 @@ class AppManagerTests(unittest.TestCase):
             )
             self.assertFalse(
                 list(apps_path.glob(".sample-app-staging-*"))
+            )
+
+    def test_installs_to_configured_app_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            apps_path = root / "apps"
+            apps_path.mkdir()
+            custom_path = root / "custom" / "Sample App"
+            package_path = self._create_package(root)
+            config_manager = ConfigManagerStub(
+                apps_path,
+                {"sample-app": str(custom_path)},
+            )
+
+            with (
+                patch(
+                    "src.core.app_manager.get_resolver",
+                    return_value=ResolverStub(apps_path),
+                ),
+                patch(
+                    "src.core.app_manager.get_config_manager",
+                    return_value=config_manager,
+                ),
+            ):
+                manager = AppManager()
+                app = manager.install_app(package_path)
+
+            self.assertTrue((custom_path / "config.json").is_file())
+            self.assertEqual(
+                (
+                    Path(apps_path.parent) / app.app_root
+                ).resolve(),
+                custom_path.resolve(),
             )
 
     def test_refuses_to_replace_existing_app(self) -> None:

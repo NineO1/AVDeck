@@ -32,6 +32,13 @@
   },
   "apps": {
     "autoUpdate": false,
-    "installDir": "apps"
+    "installDir": "apps",
+    "installPaths": {
+      "captiona": "apps/captiona",
+      "transcod": "apps/transcod",
+      "isola": "apps/isola",
+      "siphon": "apps/siphon",
+      "midia": "apps/midia"
+    }
   }
 }

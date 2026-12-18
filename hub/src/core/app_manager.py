@@ -114,40 +114,81 @@ class AppManager:
         Discover all installed apps in apps/ folder.
         Loads each app's config and adds to registry.
         """
+        candidates: set[Path] = set()
         apps_dir = Path(self._resolver.get_path('apps'))
-
-        if not apps_dir.exists():
-            logger.warning(f"Apps directory not found: {apps_dir}")
-            return
+        if apps_dir.exists():
+            candidates.update(
+                path.resolve() for path in apps_dir.iterdir() if path.is_dir()
+            )
+        for app_id in self._configured_install_paths():
+            candidates.add(self._resolve_install_path(app_id))
 
         discovered_count = 0
-        for app_folder in apps_dir.iterdir():
-            if not app_folder.is_dir():
-                continue
-
-            app_id = app_folder.name
+        for app_folder in sorted(candidates):
             config_file = app_folder / 'config.json'
-
-            if not config_file.exists():
-                logger.debug(f"No config.json found for {app_id}, skipping")
+            if not config_file.is_file():
+                logger.debug(f"No config.json found in {app_folder}, skipping")
                 continue
 
             try:
-                # Load app config using ConfigManager
-                config = self._config_manager.load_config(f'app:{app_id}')
-                
-                # Create App instance from config
+                with config_file.open(encoding="utf-8-sig") as config_handle:
+                    config = json.load(config_handle)
+                if not self._config_manager.validate_config(config, "app"):
+                    logger.error(f"Invalid app config in {app_folder}")
+                    continue
+                app_id = config.get("appId", app_folder.name)
+                config.setdefault("paths", {})["appRoot"] = self._portable_path(
+                    app_folder
+                )
                 app = App.from_config(app_id, config)
-                
-                # Add to registry
                 self._registry.add_app(app)
                 discovered_count += 1
                 logger.info(f"Discovered app: {app.name} (v{app.version})")
-
-            except Exception as e:
-                logger.error(f"Failed to load app {app_id}: {e}")
+            except (OSError, json.JSONDecodeError, ValueError) as exc:
+                logger.error(f"Failed to load app from {app_folder}: {exc}")
 
         logger.info(f"App discovery complete: {discovered_count} apps found")
+
+    def _configured_install_paths(self) -> dict[str, str]:
+        """Return Hub-owned per-app installation paths."""
+        try:
+            hub_config = self._config_manager.load_config("hub")
+        except Exception:
+            return {}
+        return dict(
+            hub_config.get("apps", {}).get("installPaths", {})
+        )
+
+    def _resolve_install_path(self, app_id: str) -> Path:
+        raw_path = self._configured_install_paths().get(
+            app_id, f"apps/{app_id}"
+        )
+        path = Path(raw_path)
+        if not path.is_absolute():
+            path = Path(self._resolver.get_base_path()) / path
+        return path.resolve()
+
+    def _resolve_app_root(self, app: App) -> Path:
+        raw_path = Path(app.app_root)
+        if raw_path.is_absolute():
+            return raw_path.resolve()
+        base_candidate = (
+            Path(self._resolver.get_base_path()) / raw_path
+        ).resolve()
+        if base_candidate.exists():
+            return base_candidate
+        return (
+            Path(self._resolver.get_path("apps")) / raw_path
+        ).resolve()
+
+    def _portable_path(self, path: Path) -> str:
+        resolved = path.resolve()
+        try:
+            return resolved.relative_to(
+                Path(self._resolver.get_base_path()).resolve()
+            ).as_posix()
+        except ValueError:
+            return str(resolved)
 
     def get_installed_apps(self) -> List[App]:
         """
@@ -188,9 +229,9 @@ class AppManager:
         package = validate_app_package(package_path)
         manifest = package.manifest
         app_id = manifest["appId"]
-        apps_path = Path(self._resolver.get_path("apps")).resolve()
+        target_path = self._resolve_install_path(app_id)
+        apps_path = target_path.parent
         apps_path.mkdir(parents=True, exist_ok=True)
-        target_path = apps_path / app_id
 
         if target_path.exists():
             raise AppPackageError(f"App is already installed: {app_id}")
@@ -244,9 +285,9 @@ class AppManager:
                     )
                 config["shortcut"] = manifest["shortcut"]
             config.setdefault("paths", {})
-            config["paths"]["appRoot"] = app_id
+            config["paths"]["appRoot"] = self._portable_path(target_path)
             config["paths"]["configFile"] = (
-                f"apps/{app_id}/{manifest['configFile']}"
+                f"{self._portable_path(target_path)}/{manifest['configFile']}"
             )
             config["paths"]["dataDir"] = f"shared/data/projects/{app_id}"
             if not self._config_manager.validate_config(config, "app"):
@@ -321,8 +362,8 @@ class AppManager:
         if app is None:
             raise AppUninstallError(f"App is not installed: {app_id}")
 
-        apps_path = Path(self._resolver.get_path("apps")).resolve()
-        app_path = apps_path / app_id
+        app_path = self._resolve_app_root(app)
+        apps_path = app_path.parent
         metadata_path = app_path / ".avdeck-install.json"
 
         try:
@@ -402,8 +443,8 @@ class AppManager:
                 f"than installed version {current_app.version}"
             )
 
-        apps_path = Path(self._resolver.get_path("apps")).resolve()
-        app_path = apps_path / app_id
+        app_path = self._resolve_app_root(current_app)
+        apps_path = app_path.parent
         metadata_path = app_path / ".avdeck-install.json"
         try:
             with metadata_path.open(encoding="utf-8-sig") as metadata_file:
@@ -573,9 +614,7 @@ class AppManager:
             app.status = AppStatus.LAUNCHING
 
             # Build path to app entry point
-            app_root = Path(app.app_root)
-            if not app_root.is_absolute():
-                app_root = Path(self._resolver.get_path('apps')) / app_root
+            app_root = self._resolve_app_root(app)
 
             entry_point = app_root / (app.entry_point or "src/main.py")
             if not entry_point.exists():

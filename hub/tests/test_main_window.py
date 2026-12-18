@@ -172,10 +172,13 @@ class MainWindowTests(unittest.TestCase):
         launch.assert_called_once_with("captiona")
         sync.assert_called_once_with("captiona")
 
-    @patch("src.ui.components.settings_panel.SettingsPanel.exec")
-    def test_settings_action_opens_hub_settings(self, execute: Mock) -> None:
+    def test_settings_action_opens_hub_settings(self) -> None:
         self.window.open_settings()
-        execute.assert_called_once()
+        self.assertIs(
+            self.window.pages.currentWidget(),
+            self.window.settings_page,
+        )
+        self.assertTrue(self.window.settings_nav.isChecked())
 
 
 if __name__ == "__main__":

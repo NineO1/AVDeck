@@ -28,8 +28,8 @@ class ConfigStub:
                 "performanceMode": "balanced",
             },
             "ui": {
-                "windowWidth": 1200,
-                "windowHeight": 800,
+                "windowWidth": 1060,
+                "windowHeight": 660,
                 "appCardSize": "medium",
                 "showConsole": False,
             },
@@ -44,7 +44,13 @@ class ConfigStub:
                 "cacheCleanupIntervalHours": 24,
                 "logRetentionDays": 30,
             },
-            "apps": {"autoUpdate": False, "installDir": "apps"},
+            "apps": {
+                "autoUpdate": False,
+                "installDir": "apps",
+                "installPaths": {
+                    "captiona": "apps/captiona",
+                },
+            },
         }
         self.updates = {
             "version": "1.0.0",
@@ -62,9 +68,25 @@ class ConfigStub:
             },
         }
         self.saved: list[tuple[str, dict]] = []
+        self.catalog = {
+            "version": "1.0.0",
+            "apps": [
+                {
+                    "appId": "captiona",
+                    "name": "Captiona",
+                    "subtitle": "Subtitle & Translator",
+                    "category": "Audio-to-Text",
+                    "icon": "Captiona-ico.ico",
+                }
+            ],
+        }
 
     def load_config(self, name: str) -> dict:
-        return deepcopy(self.hub if name == "hub" else self.updates)
+        if name == "hub":
+            return deepcopy(self.hub)
+        if name == "catalog":
+            return deepcopy(self.catalog)
+        return deepcopy(self.updates)
 
     def validate_config(self, value: dict, name: str) -> bool:
         return bool(value)
@@ -87,8 +109,9 @@ class SettingsPanelTests(unittest.TestCase):
         theme.theme = deepcopy(DEFAULT_THEME)
         callback = Mock()
         panel = SettingsPanel(None, config, theme, callback)
-        panel.font_size.setValue(14)
+        panel.compact_view.setChecked(True)
         panel.max_apps.setValue(4)
+        panel.path_fields["captiona"].setText("D:/AVDeck Apps/Captiona")
         panel.updates_enabled.setChecked(True)
 
         panel._save()
@@ -96,7 +119,12 @@ class SettingsPanelTests(unittest.TestCase):
         self.assertEqual([name for name, _ in config.saved], ["hub", "updates", "theme"])
         saved_theme = dict(config.saved[2][1])
         self.assertEqual(
-            saved_theme["typography"]["fontSize"]["default"], 14
+            saved_theme["layout"]["appRowHeight"], 76
+        )
+        saved_hub = dict(config.saved[0][1])
+        self.assertEqual(
+            saved_hub["apps"]["installPaths"]["captiona"],
+            "D:/AVDeck Apps/Captiona",
         )
         callback.assert_called_once()
 

@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import os
 from typing import Any
+
+try:
+    import winreg
+except ImportError:
+    winreg = None
 
 from ..core.config_manager import get_config_manager
 from ..utils.logger import get_logger
@@ -63,6 +69,54 @@ DEFAULT_THEME: dict[str, Any] = {
     },
 }
 
+LIGHT_THEME: dict[str, Any] = {
+    **deepcopy(DEFAULT_THEME),
+    "name": "light_default",
+    "colors": {
+        **DEFAULT_THEME["colors"],
+        "primary": "#FFFFFF",
+        "secondary": "#F5F5F8",
+        "text": "#17171B",
+        "textSecondary": "#63636F",
+        "background": "#ECECF1",
+        "border": "#D7D7E0",
+    },
+}
+
+
+def system_prefers_dark() -> bool:
+    """Resolve the current Windows app theme when available."""
+    if os.name != "nt" or winreg is None:
+        return True
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion"
+            r"\Themes\Personalize",
+        ) as key:
+            value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+            return value == 0
+    except OSError:
+        return True
+
+
+def apply_theme_mode(theme: dict[str, Any], mode: str) -> dict[str, Any]:
+    """Apply one background token preset without losing user accents."""
+    result = deepcopy(theme)
+    if mode == "system":
+        mode = "dark" if system_prefers_dark() else "light"
+    preset = DEFAULT_THEME if mode == "dark" else LIGHT_THEME
+    for key in (
+        "primary",
+        "secondary",
+        "text",
+        "textSecondary",
+        "background",
+        "border",
+    ):
+        result["colors"][key] = preset["colors"][key]
+    return result
+
 
 class ThemeManager:
     """Loads validated Hub theme data and owns reload/save operations."""
@@ -95,7 +149,7 @@ class ThemeManager:
         loaded = self._config_manager.load_config("theme")
 
         if self._config_manager.validate_config(loaded, "theme"):
-            self._theme = deepcopy(loaded)
+            self._theme = apply_theme_mode(loaded, requested_theme)
             logger.info("Loaded theme %s", self._theme["name"])
         else:
             self._theme = deepcopy(DEFAULT_THEME)

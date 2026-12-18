@@ -21,7 +21,7 @@
         },
         "theme": {
           "type": "string",
-          "enum": ["light", "dark"]
+          "enum": ["light", "dark", "system"]
         },
         "language": {
           "type": "string",
@@ -129,6 +129,13 @@
         },
         "installDir": {
           "type": "string"
+        },
+        "installPaths": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     }

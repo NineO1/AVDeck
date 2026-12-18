@@ -100,7 +100,16 @@ class ConfigManager:
             return config_dir / 'app_catalog.json'
         elif config_name.startswith('app:'):
             app_id = config_name.split(':', 1)[1]
-            return Path(self._resolver.get_path('apps')) / app_id / 'config.json'
+            hub_config = self.load_config('hub')
+            raw_path = (
+                hub_config.get('apps', {})
+                .get('installPaths', {})
+                .get(app_id, f'apps/{app_id}')
+            )
+            app_path = Path(raw_path)
+            if not app_path.is_absolute():
+                app_path = Path(self._resolver.get_base_path()) / app_path
+            return app_path / 'config.json'
         else:
             raise ValueError(f"Unknown config type: {config_name}")
 
@@ -239,7 +248,17 @@ class ConfigManager:
                 'paths': {'projectsDir': 'shared/data/projects', 'cacheDir': 'shared/data/cache', 'exportsDir': 'shared/data/exports', 'logsDir': 'shared/data/logs'},
                 'performance': {'maxConcurrentApps': 2, 'cacheCleanupIntervalHours': 24, 'logRetentionDays': 30},
                 'integration': {'handoff': {'host': '127.0.0.1', 'port': 43000, 'timeoutSeconds': 5}},
-                'apps': {'autoUpdate': False, 'installDir': 'apps'}
+                'apps': {
+                    'autoUpdate': False,
+                    'installDir': 'apps',
+                    'installPaths': {
+                        'captiona': 'apps/captiona',
+                        'transcod': 'apps/transcod',
+                        'isola': 'apps/isola',
+                        'siphon': 'apps/siphon',
+                        'midia': 'apps/midia'
+                    }
+                }
             },
             'theme': {
                 'version': '1.0.0',

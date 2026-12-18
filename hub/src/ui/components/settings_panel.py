@@ -1,31 +1,46 @@
-"""Validated Hub-only settings dialog for AVDeck."""
+"""In-shell Hub Settings canvas matching the AVDeck client design."""
 
 from __future__ import annotations
 
 from copy import deepcopy
+from pathlib import Path
 from typing import Any, Callable
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
+    QButtonGroup,
     QCheckBox,
     QComboBox,
-    QDialog,
-    QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
-    QGroupBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPushButton,
     QScrollArea,
     QSpinBox,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from ..theme_manager import apply_theme_mode
+from ...utils.path_resolver import get_resolver
 
-class SettingsPanel(QDialog):
-    """Edit Hub appearance, performance, and update configuration."""
+
+ACCENT_PAIRS = (
+    ("#22D3EE", "#A855F7"),
+    ("#60A5FA", "#22D3EE"),
+    ("#A855F7", "#EC4899"),
+    ("#10B981", "#22D3EE"),
+    ("#F59E0B", "#EF4444"),
+)
+
+
+class SettingsPanel(QWidget):
+    """Edit Hub-owned appearance, performance, paths, and update sources."""
 
     def __init__(
         self,
@@ -36,10 +51,7 @@ class SettingsPanel(QDialog):
         | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("AVDeck Settings")
-        self.resize(720, 620)
-        self.setModal(True)
-
+        self.setObjectName("MainCanvas")
         self.config_manager = config_manager
         self.theme_manager = theme_manager
         self.on_saved = on_saved
@@ -48,180 +60,289 @@ class SettingsPanel(QDialog):
         self.original_updates = deepcopy(
             config_manager.load_config("updates")
         )
+        self.catalog = config_manager.load_config("catalog")["apps"]
+        self.resolver = get_resolver()
 
         root = QVBoxLayout(self)
-        tabs = QTabWidget(self)
-        tabs.addTab(self._appearance_tab(), "Appearance")
-        tabs.addTab(self._performance_tab(), "Performance")
-        tabs.addTab(self._updates_tab(), "Updates")
-        root.addWidget(tabs)
+        root.setContentsMargins(24, 24, 24, 20)
+        root.setSpacing(14)
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Save
-            | QDialogButtonBox.StandardButton.Cancel,
-            self,
+        title = QLabel("Settings", self)
+        title.setObjectName("PageTitle")
+        root.addWidget(title)
+
+        scroll = QScrollArea(self)
+        scroll.setObjectName("SettingsScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        contents = QWidget(scroll)
+        cards = QVBoxLayout(contents)
+        cards.setContentsMargins(0, 0, 0, 0)
+        cards.setSpacing(14)
+
+        cards.addWidget(self._customization_card())
+        cards.addWidget(self._performance_card())
+        cards.addWidget(self._install_paths_card())
+        cards.addWidget(self._updates_card())
+        cards.addStretch(1)
+        scroll.setWidget(contents)
+        root.addWidget(scroll, 1)
+
+        actions = QHBoxLayout()
+        self.save_status = QLabel("", self)
+        self.save_status.setObjectName("SettingsSaveStatus")
+        actions.addWidget(self.save_status)
+        actions.addStretch(1)
+        cancel = QPushButton("Cancel", self)
+        cancel.setObjectName("SecondaryButton")
+        cancel.clicked.connect(self._reset)
+        save = QPushButton("Save changes", self)
+        save.setObjectName("PrimaryButton")
+        save.clicked.connect(self._save)
+        actions.addWidget(cancel)
+        actions.addWidget(save)
+        root.addLayout(actions)
+
+    def _card(self, title: str, subtitle: str = "") -> tuple[QFrame, QVBoxLayout]:
+        card = QFrame(self)
+        card.setObjectName("SettingsCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setSpacing(14)
+        title_label = QLabel(title, card)
+        title_label.setObjectName("SettingsCardTitle")
+        layout.addWidget(title_label)
+        if subtitle:
+            subtitle_label = QLabel(subtitle, card)
+            subtitle_label.setObjectName("SettingsCardSubtitle")
+            layout.addWidget(subtitle_label)
+        return card, layout
+
+    def _customization_card(self) -> QFrame:
+        card, layout = self._card("Customization")
+        form = QFormLayout()
+        form.setLabelAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         )
-        buttons.accepted.connect(self._save)
-        buttons.rejected.connect(self.reject)
-        root.addWidget(buttons)
+        form.setHorizontalSpacing(24)
+        form.setVerticalSpacing(14)
 
-    def _appearance_tab(self) -> QWidget:
-        tab = QWidget(self)
-        layout = QFormLayout(tab)
-        layout.setFieldGrowthPolicy(
-            QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow
+        self.theme_buttons = QButtonGroup(card)
+        theme_row = QHBoxLayout()
+        theme_row.setSpacing(8)
+        selected_mode = self.original_hub["hub"]["theme"]
+        for name in ("dark", "light", "system"):
+            button = QPushButton(name.title(), card)
+            button.setObjectName("SegmentButton")
+            button.setCheckable(True)
+            button.setProperty("value", name)
+            button.setChecked(name == selected_mode)
+            self.theme_buttons.addButton(button)
+            theme_row.addWidget(button)
+        theme_row.addStretch(1)
+        form.addRow("Theme", theme_row)
+
+        accent_row = QHBoxLayout()
+        accent_row.setSpacing(8)
+        self.accent_buttons = QButtonGroup(card)
+        selected_accent = (
+            self.original_theme["colors"].get("accent", "#22D3EE")
         )
+        for index, (accent, end) in enumerate(ACCENT_PAIRS):
+            button = QPushButton(card)
+            button.setObjectName("AccentSwatch")
+            button.setFixedSize(26, 26)
+            button.setCheckable(True)
+            button.setStyleSheet(
+                f"background: qlineargradient(x1:0,y1:0,x2:1,y2:0,"
+                f"stop:0 {accent},stop:1 {end});"
+            )
+            button.setProperty("accent", accent)
+            button.setProperty("accentEnd", end)
+            button.setChecked(accent.lower() == selected_accent.lower())
+            self.accent_buttons.addButton(button, index)
+            accent_row.addWidget(button)
+        accent_row.addStretch(1)
+        form.addRow("Accent Color", accent_row)
 
-        layout.addRow(QLabel("These settings affect AVDeck and shared app shells."))
-        self.color_fields: dict[str, QLineEdit] = {}
-        for key in (
-            "primary",
-            "secondary",
-            "accent",
-            "text",
-            "textSecondary",
-            "background",
-            "border",
-        ):
-            field = QLineEdit(self.original_theme["colors"][key], tab)
-            self.color_fields[key] = field
-            layout.addRow(key, field)
-
-        self.font_family = QLineEdit(
-            self.original_theme["typography"]["fontFamily"], tab
+        self.compact_view = QCheckBox(card)
+        self.compact_view.setObjectName("Switch")
+        self.compact_view.setChecked(
+            self.original_theme["layout"]["appRowHeight"] <= 76
         )
-        layout.addRow("Font family", self.font_family)
+        form.addRow("Compact View", self.compact_view)
+        layout.addLayout(form)
+        return card
 
-        self.font_size = QSpinBox(tab)
-        self.font_size.setRange(8, 32)
-        self.font_size.setValue(
-            self.original_theme["typography"]["fontSize"]["default"]
-        )
-        layout.addRow("Default font size", self.font_size)
-
-        self.card_layout = QComboBox(tab)
-        self.card_layout.addItems(["grid", "list"])
-        self.card_layout.setCurrentText(
-            self.original_theme["layout"]["appCardLayout"]
-        )
-        layout.addRow("App card layout", self.card_layout)
-
-        self.card_columns = QSpinBox(tab)
-        self.card_columns.setRange(1, 6)
-        self.card_columns.setValue(
-            self.original_theme["layout"]["appCardColumns"]
-        )
-        layout.addRow("Grid columns", self.card_columns)
-        return tab
-
-    def _performance_tab(self) -> QWidget:
-        tab = QWidget(self)
-        layout = QFormLayout(tab)
+    def _performance_card(self) -> QFrame:
+        card, layout = self._card("Performance")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(12)
         performance = self.original_hub["performance"]
 
-        self.performance_mode = QComboBox(tab)
+        self.performance_mode = QComboBox(card)
         self.performance_mode.addItems(
             ["performance", "balanced", "quality"]
         )
         self.performance_mode.setCurrentText(
             self.original_hub["hub"]["performanceMode"]
         )
-        layout.addRow("Hub performance mode", self.performance_mode)
+        grid.addWidget(QLabel("Performance Mode", card), 0, 0)
+        grid.addWidget(self.performance_mode, 0, 1)
 
-        self.max_apps = QSpinBox(tab)
+        self.max_apps = QSpinBox(card)
         self.max_apps.setRange(1, 10)
         self.max_apps.setValue(performance["maxConcurrentApps"])
-        layout.addRow("Maximum concurrent apps", self.max_apps)
+        grid.addWidget(QLabel("Max Concurrent Apps", card), 0, 2)
+        grid.addWidget(self.max_apps, 0, 3)
 
-        self.cache_cleanup = QSpinBox(tab)
+        self.cache_cleanup = QSpinBox(card)
         self.cache_cleanup.setRange(1, 168)
         self.cache_cleanup.setSuffix(" hours")
         self.cache_cleanup.setValue(
             performance["cacheCleanupIntervalHours"]
         )
-        layout.addRow("Cache cleanup interval", self.cache_cleanup)
+        grid.addWidget(QLabel("Cache Cleanup", card), 1, 0)
+        grid.addWidget(self.cache_cleanup, 1, 1)
 
-        self.log_retention = QSpinBox(tab)
+        self.log_retention = QSpinBox(card)
         self.log_retention.setRange(1, 365)
         self.log_retention.setSuffix(" days")
         self.log_retention.setValue(performance["logRetentionDays"])
-        layout.addRow("Log retention", self.log_retention)
-        return tab
+        grid.addWidget(QLabel("Log Retention", card), 1, 2)
+        grid.addWidget(self.log_retention, 1, 3)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
+        layout.addLayout(grid)
+        return card
 
-    def _updates_tab(self) -> QWidget:
-        tab = QWidget(self)
-        root = QVBoxLayout(tab)
-
-        self.updates_enabled = QCheckBox(
-            "Enable online app update checks", tab
+    def _install_paths_card(self) -> QFrame:
+        card, layout = self._card(
+            "App Install Paths",
+            "These paths determine where each independent app is installed.",
         )
-        self.updates_enabled.setChecked(self.original_updates["enabled"])
-        root.addWidget(self.updates_enabled)
+        form = QFormLayout()
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(10)
+        configured = self.original_hub["apps"].get("installPaths", {})
+        self.path_fields: dict[str, QLineEdit] = {}
+        for app in self.catalog:
+            app_id = app["appId"]
+            row = QHBoxLayout()
+            field = QLineEdit(
+                configured.get(app_id, f"apps/{app_id}"), card
+            )
+            field.setObjectName("PathField")
+            browse = QPushButton("Browse", card)
+            browse.setObjectName("SecondaryButton")
+            browse.clicked.connect(
+                lambda _checked=False, target=field: self._browse_path(
+                    target
+                )
+            )
+            row.addWidget(field, 1)
+            row.addWidget(browse)
+            form.addRow(app["name"], row)
+            self.path_fields[app_id] = field
+        layout.addLayout(form)
+        return card
 
-        scroll = QScrollArea(tab)
-        scroll.setWidgetResizable(True)
-        container = QWidget(scroll)
-        container_layout = QVBoxLayout(container)
+    def _updates_card(self) -> QFrame:
+        card, layout = self._card(
+            "Online Updates",
+            "Downloads remain disabled until each trusted source is enabled.",
+        )
+        self.updates_enabled = QCheckBox(
+            "Enable online app update checks", card
+        )
+        self.updates_enabled.setObjectName("Switch")
+        self.updates_enabled.setChecked(self.original_updates["enabled"])
+        layout.addWidget(self.updates_enabled)
+
         self.update_fields: dict[
             str, tuple[QCheckBox, QComboBox, QLineEdit]
         ] = {}
-
-        for app_id, source in sorted(self.original_updates["apps"].items()):
-            group = QGroupBox(app_id, container)
-            form = QFormLayout(group)
-
-            enabled = QCheckBox("Use this update source", group)
+        for app_id, source in sorted(
+            self.original_updates["apps"].items()
+        ):
+            row = QHBoxLayout()
+            enabled = QCheckBox(app_id, card)
+            enabled.setObjectName("Switch")
             enabled.setChecked(source["enabled"])
-            provider = QComboBox(group)
+            provider = QComboBox(card)
             provider.addItems(["github-releases", "https"])
             provider.setCurrentText(source["provider"])
-            manifest_url = QLineEdit(source["manifestUrl"], group)
+            provider.setMaximumWidth(130)
+            url = QLineEdit(source["manifestUrl"], card)
+            url.setObjectName("PathField")
+            row.addWidget(enabled)
+            row.addWidget(provider)
+            row.addWidget(url, 1)
+            layout.addLayout(row)
+            self.update_fields[app_id] = (enabled, provider, url)
+        return card
 
-            form.addRow(enabled)
-            form.addRow("Provider", provider)
-            form.addRow("Latest manifest URL", manifest_url)
-            container_layout.addWidget(group)
-            self.update_fields[app_id] = (
-                enabled,
-                provider,
-                manifest_url,
-            )
-
-        container_layout.addStretch(1)
-        scroll.setWidget(container)
-        root.addWidget(scroll, 1)
-        return tab
+    def _browse_path(self, field: QLineEdit) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self,
+            "Choose app install folder",
+            field.text(),
+        )
+        if not selected:
+            return
+        selected_path = Path(selected).resolve()
+        base = Path(self.resolver.get_base_path()).resolve()
+        try:
+            selected = selected_path.relative_to(base).as_posix()
+        except ValueError:
+            selected = str(selected_path)
+        field.setText(selected)
 
     def _pending_values(
         self,
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
         hub = deepcopy(self.original_hub)
-        hub["hub"]["performanceMode"] = self.performance_mode.currentText()
+        theme = deepcopy(self.original_theme)
+        updates = deepcopy(self.original_updates)
+
+        selected_theme = self.theme_buttons.checkedButton()
+        theme_mode = (
+            selected_theme.property("value")
+            if selected_theme is not None
+            else "dark"
+        )
+        hub["hub"]["theme"] = theme_mode
+        hub["hub"]["performanceMode"] = (
+            self.performance_mode.currentText()
+        )
         hub["performance"]["maxConcurrentApps"] = self.max_apps.value()
         hub["performance"][
             "cacheCleanupIntervalHours"
         ] = self.cache_cleanup.value()
         hub["performance"]["logRetentionDays"] = self.log_retention.value()
+        hub["apps"].setdefault("installPaths", {})
+        for app_id, field in self.path_fields.items():
+            hub["apps"]["installPaths"][app_id] = field.text().strip()
 
-        theme = deepcopy(self.original_theme)
-        for key, field in self.color_fields.items():
-            theme["colors"][key] = field.text().strip()
-        theme["typography"]["fontFamily"] = self.font_family.text().strip()
-        theme["typography"]["fontSize"][
-            "default"
-        ] = self.font_size.value()
-        theme["layout"]["appCardLayout"] = self.card_layout.currentText()
-        theme["layout"]["appCardColumns"] = self.card_columns.value()
+        theme = apply_theme_mode(theme, theme_mode)
+        selected_accent = self.accent_buttons.checkedButton()
+        if selected_accent is not None:
+            theme["colors"]["accent"] = selected_accent.property("accent")
+            theme["colors"]["accentEnd"] = selected_accent.property(
+                "accentEnd"
+            )
+        theme["layout"]["appRowHeight"] = (
+            76 if self.compact_view.isChecked() else 84
+        )
+        theme["layout"]["appCardLayout"] = "list"
+        theme["layout"]["appCardColumns"] = 1
 
-        updates = deepcopy(self.original_updates)
         updates["enabled"] = self.updates_enabled.isChecked()
         for app_id, (enabled, provider, url) in self.update_fields.items():
             updates["apps"][app_id]["enabled"] = enabled.isChecked()
-            updates["apps"][app_id][
-                "provider"
-            ] = provider.currentText()
+            updates["apps"][app_id]["provider"] = provider.currentText()
             updates["apps"][app_id]["manifestUrl"] = url.text().strip()
-
         return hub, theme, updates
 
     def _save(self) -> None:
@@ -260,12 +381,56 @@ class SettingsPanel(QDialog):
                 self.config_manager.save_config(name, original)
             self.theme_manager.reload()
             QMessageBox.warning(
-                self,
-                "Settings not saved",
-                str(exc),
+                self, "Settings not saved", str(exc)
             )
             return
 
+        self.original_hub = deepcopy(hub)
+        self.original_theme = self.theme_manager.theme
+        self.original_updates = deepcopy(updates)
         if self.on_saved is not None:
             self.on_saved(hub, self.theme_manager.theme)
-        self.accept()
+        self.save_status.setText("Settings saved")
+
+    def _reset(self) -> None:
+        """Restore controls to the most recently saved Hub values."""
+        self.save_status.clear()
+        for button in self.theme_buttons.buttons():
+            button.setChecked(
+                button.property("value")
+                == self.original_hub["hub"]["theme"]
+            )
+        for button in self.accent_buttons.buttons():
+            button.setChecked(
+                button.property("accent").lower()
+                == self.original_theme["colors"]["accent"].lower()
+            )
+        self.compact_view.setChecked(
+            self.original_theme["layout"]["appRowHeight"] <= 76
+        )
+        self.performance_mode.setCurrentText(
+            self.original_hub["hub"]["performanceMode"]
+        )
+        self.max_apps.setValue(
+            self.original_hub["performance"]["maxConcurrentApps"]
+        )
+        self.cache_cleanup.setValue(
+            self.original_hub["performance"][
+                "cacheCleanupIntervalHours"
+            ]
+        )
+        self.log_retention.setValue(
+            self.original_hub["performance"]["logRetentionDays"]
+        )
+        for app_id, field in self.path_fields.items():
+            field.setText(
+                self.original_hub["apps"]
+                .get("installPaths", {})
+                .get(app_id, f"apps/{app_id}")
+            )
+        self.updates_enabled.setChecked(self.original_updates["enabled"])
+        for app_id, (enabled, provider, url) in self.update_fields.items():
+            source = self.original_updates["apps"][app_id]
+            enabled.setChecked(source["enabled"])
+            provider.setCurrentText(source["provider"])
+            url.setText(source["manifestUrl"])

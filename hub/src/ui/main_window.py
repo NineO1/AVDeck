@@ -44,6 +44,7 @@ class MainWindow(QMainWindow):
             from ..core.config_manager import get_config_manager
             from ..core.update_client import UpdateClient, UpdateClientError
             from .theme_manager import get_theme_manager
+            from .components.settings_panel import SettingsPanel
             from ..utils.path_resolver import get_resolver
         except ImportError:
             from src.core.app_manager import AppUninstallError, AppUpdateError
@@ -51,6 +52,7 @@ class MainWindow(QMainWindow):
             from src.core.config_manager import get_config_manager
             from src.core.update_client import UpdateClient, UpdateClientError
             from src.ui.theme_manager import get_theme_manager
+            from src.ui.components.settings_panel import SettingsPanel
             from src.utils.path_resolver import get_resolver
 
         self._app_uninstall_error = AppUninstallError
@@ -97,8 +99,15 @@ class MainWindow(QMainWindow):
         self.pages.setObjectName("MainPages")
         self.apps_page = self._create_apps_page()
         self.updates_page = self._create_updates_page()
+        self.settings_page = SettingsPanel(
+            self,
+            self.config_manager,
+            self.theme_manager,
+            self._settings_saved,
+        )
         self.pages.addWidget(self.apps_page)
         self.pages.addWidget(self.updates_page)
+        self.pages.addWidget(self.settings_page)
         content_layout.addWidget(self.pages, 1)
         shell_layout.addWidget(content, 1)
 
@@ -197,6 +206,7 @@ class MainWindow(QMainWindow):
 
         self.settings_nav = QPushButton("Settings", sidebar)
         self.settings_nav.setObjectName("SettingsNav")
+        self.settings_nav.setCheckable(True)
         self.settings_nav.clicked.connect(self.open_settings)
         layout.addWidget(self.settings_nav)
         return sidebar
@@ -507,13 +517,25 @@ class MainWindow(QMainWindow):
             self.updates_nav.setChecked(False)
             self._set_nav_active(self.apps_nav, True)
             self._set_nav_active(self.updates_nav, False)
+            self.settings_nav.setChecked(False)
+            self._set_nav_active(self.settings_nav, False)
         elif page == "updates":
             self.pages.setCurrentWidget(self.updates_page)
             self.apps_nav.setChecked(False)
             self.updates_nav.setChecked(True)
             self._set_nav_active(self.apps_nav, False)
             self._set_nav_active(self.updates_nav, True)
+            self.settings_nav.setChecked(False)
+            self._set_nav_active(self.settings_nav, False)
             self._refresh_update_badges()
+        elif page == "settings":
+            self.pages.setCurrentWidget(self.settings_page)
+            self.apps_nav.setChecked(False)
+            self.updates_nav.setChecked(False)
+            self.settings_nav.setChecked(True)
+            self._set_nav_active(self.apps_nav, False)
+            self._set_nav_active(self.updates_nav, False)
+            self._set_nav_active(self.settings_nav, True)
 
     @staticmethod
     def _set_nav_active(button: QPushButton, active: bool) -> None:
@@ -561,20 +583,7 @@ class MainWindow(QMainWindow):
         return True
 
     def open_settings(self) -> None:
-        try:
-            from ..core.config_manager import get_config_manager
-            from .components.settings_panel import SettingsPanel
-        except ImportError:
-            from src.core.config_manager import get_config_manager
-            from src.ui.components.settings_panel import SettingsPanel
-
-        dialog = SettingsPanel(
-            self,
-            get_config_manager(),
-            self.theme_manager,
-            self._settings_saved,
-        )
-        dialog.exec()
+        self._navigate("settings")
 
     def _settings_saved(
         self, hub_config: dict[str, Any], theme: dict[str, Any]
@@ -1045,6 +1054,77 @@ class MainWindow(QMainWindow):
             #EmptyState {{
                 color: {colors["textSecondary"]};
                 font-size: 13px;
+            }}
+            #SettingsScroll {{
+                background: transparent;
+                border: none;
+            }}
+            #SettingsCard {{
+                background: {colors["primary"]};
+                border: 1px solid {colors["border"]};
+                border-radius: 10px;
+            }}
+            #SettingsCardTitle {{
+                color: {colors["text"]};
+                font-size: 15px;
+                font-weight: 700;
+            }}
+            #SettingsCardSubtitle {{
+                color: {colors["textSecondary"]};
+                font-size: 11px;
+            }}
+            #SettingsSaveStatus {{
+                color: {colors["success"]};
+                font-size: 12px;
+                font-weight: 600;
+            }}
+            #SegmentButton {{
+                color: {colors["textSecondary"]};
+                background: #191920;
+                border: 1px solid {colors["border"]};
+                border-radius: 7px;
+                padding: 7px 16px;
+            }}
+            #SegmentButton:checked {{
+                color: {colors["text"]};
+                background: #26323A;
+                border-color: {colors["accent"]};
+            }}
+            #AccentSwatch {{
+                border: 2px solid transparent;
+                border-radius: 13px;
+            }}
+            #AccentSwatch:checked {{
+                border: 2px solid {colors["text"]};
+            }}
+            #PathField, QComboBox, QSpinBox {{
+                color: {colors["text"]};
+                background: #15151B;
+                border: 1px solid {colors["border"]};
+                border-radius: 7px;
+                padding: 6px 9px;
+                min-height: 24px;
+            }}
+            #PathField:focus, QComboBox:focus, QSpinBox:focus {{
+                border-color: {colors["accent"]};
+            }}
+            #Switch {{
+                color: {colors["textSecondary"]};
+                spacing: 8px;
+            }}
+            #Switch::indicator {{
+                width: 34px;
+                height: 18px;
+                border-radius: 9px;
+                background: #34343F;
+                border: 1px solid #454552;
+            }}
+            #Switch::indicator:checked {{
+                background: {colors["accent"]};
+                border-color: {colors["accent"]};
+            }}
+            QFormLayout, QLabel {{
+                color: {colors["textSecondary"]};
             }}
             QMenu {{
                 color: {colors["text"]};
