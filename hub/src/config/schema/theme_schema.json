@@ -2,6 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "AVDeck Theme Configuration Schema",
   "type": "object",
+  "additionalProperties": false,
   "required": ["version", "name", "colors", "typography", "layout"],
   "properties": {
     "version": {
@@ -30,6 +31,7 @@
     },
     "typography": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["fontFamily", "fontSize"],
       "properties": {
         "fontFamily": {
@@ -43,12 +45,27 @@
             "type": "integer",
             "minimum": 1
           }
+        },
+        "fontWeight": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
         }
       }
     },
     "layout": {
       "type": "object",
-      "required": ["appCardLayout", "appCardColumns", "sidebarWidth"],
+      "additionalProperties": false,
+      "required": [
+        "appCardLayout",
+        "appCardColumns",
+        "sidebarWidth",
+        "spacing",
+        "radius"
+      ],
       "properties": {
         "appCardLayout": {
           "type": "string",
@@ -61,7 +78,32 @@
         "sidebarWidth": {
           "type": "integer",
           "minimum": 100
+        },
+        "spacing": {
+          "type": "object",
+          "required": ["xs", "sm", "md", "lg", "xl"],
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 512
+          }
+        },
+        "radius": {
+          "type": "object",
+          "required": ["small", "medium", "large"],
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 256
+          }
         }
+      }
+    },
+    "shadows": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
       }
     }
   }

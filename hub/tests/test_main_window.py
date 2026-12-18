@@ -58,7 +58,7 @@ class MainWindowTests(unittest.TestCase):
         self.assertTrue(
             self.window.menuBar().actions()[0].menu().actions()[0].isEnabled()
         )
-        self.assertFalse(
+        self.assertTrue(
             self.window.menuBar().actions()[1].menu().actions()[0].isEnabled()
         )
         self.assertFalse(
@@ -173,6 +173,11 @@ class MainWindowTests(unittest.TestCase):
         self.assertTrue(result)
         launch.assert_called_once_with("captiona")
         sync.assert_called_once_with("captiona")
+
+    @patch("src.ui.components.settings_panel.SettingsPanel.exec")
+    def test_settings_action_opens_hub_settings(self, execute: Mock) -> None:
+        self.window.open_settings()
+        execute.assert_called_once()
 
 
 if __name__ == "__main__":

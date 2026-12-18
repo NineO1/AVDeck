@@ -28,21 +28,13 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.runtime = runtime
         self.hub_config = runtime.hub_config
-        self.theme = runtime.theme_config
-
-        colors = self.theme["colors"]
-        ui = self.hub_config["ui"]
-        layout = self.theme["layout"]
-
-        self.setObjectName("AVDeckMainWindow")
-        self.setWindowTitle(self.hub_config["hub"]["name"])
-        self.resize(ui["windowWidth"], ui["windowHeight"])
 
         try:
             from ..core.app_manager import AppUninstallError
             from ..core.app_manager import AppUpdateError
             from ..core.app_package import AppPackageError
             from ..core.update_client import UpdateClient, UpdateClientError
+            from .theme_manager import get_theme_manager
             from ..utils.path_resolver import get_resolver
         except ImportError:
             from src.core.app_manager import (
@@ -51,8 +43,17 @@ class MainWindow(QMainWindow):
             )
             from src.core.app_package import AppPackageError
             from src.core.update_client import UpdateClient, UpdateClientError
+            from src.ui.theme_manager import get_theme_manager
             from src.utils.path_resolver import get_resolver
 
+        self.theme_manager = get_theme_manager()
+        self.theme = self.theme_manager.theme
+        colors = self.theme["colors"]
+        ui = self.hub_config["ui"]
+        layout = self.theme["layout"]
+        self.setObjectName("AVDeckMainWindow")
+        self.setWindowTitle(self.hub_config["hub"]["name"])
+        self.resize(ui["windowWidth"], ui["windowHeight"])
         self._app_uninstall_error = AppUninstallError
         self._app_update_error = AppUpdateError
         self._app_package_error = AppPackageError
@@ -269,6 +270,35 @@ class MainWindow(QMainWindow):
         self._sync_app_card_controls(app_id)
         return True
 
+    def open_settings(self) -> None:
+        """Open Hub-only settings without entering an app workspace."""
+        try:
+            from .components.settings_panel import SettingsPanel
+            from ..core.config_manager import get_config_manager
+        except ImportError:
+            from src.ui.components.settings_panel import SettingsPanel
+            from src.core.config_manager import get_config_manager
+
+        dialog = SettingsPanel(
+            self,
+            get_config_manager(),
+            self.theme_manager,
+            self._settings_saved,
+        )
+        dialog.exec()
+
+    def _settings_saved(
+        self, hub_config: dict[str, Any], theme: dict[str, Any]
+    ) -> None:
+        self.hub_config = hub_config
+        self.theme = theme
+        self.resize(
+            hub_config["ui"]["windowWidth"],
+            hub_config["ui"]["windowHeight"],
+        )
+        self._apply_theme(theme["colors"])
+        self.refresh_apps()
+
     def _sync_app_card_controls(self, app_id: str) -> None:
         controls = self._app_card_controls.get(app_id)
         if controls is None:
@@ -472,7 +502,7 @@ class MainWindow(QMainWindow):
 
         settings_menu = menu_bar.addMenu("Settings")
         hub_settings_action = QAction("Hub Settings", self)
-        hub_settings_action.setEnabled(False)
+        hub_settings_action.triggered.connect(self.open_settings)
         settings_menu.addAction(hub_settings_action)
 
         help_menu = menu_bar.addMenu("Help")
