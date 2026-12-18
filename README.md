@@ -26,6 +26,9 @@ AVDeck is under active development. The current foundation includes:
 - Rollback-safe version updates with compatible setting preservation
 - HTTPS update manifests, bounded downloads, and package verification
 - Explicit manual update checks and confirmation from app cards
+- Verified inter-app transfer manifests and capability matching
+- Standalone app handoff by command-line launch or localhost IPC
+- Source-app transfer intake by `--submit-transfer`
 - App package version and install metadata
 - PyQt6 Hub window with Install and Uninstall actions
 - Automated tests for core workflows and package safety
@@ -104,6 +107,23 @@ projects and exports remain untouched; failures restore the previous version.
 
 Credentials, signing keys, and environment-specific paths must never be
 committed.
+
+## Independent app handoff
+
+Captiona, Isola, Transcod, Siphon, and MIDIA remain standalone applications.
+Their own interfaces own all media controls and can submit a handoff to AVDeck
+with:
+
+```text
+AVDeck.exe --submit-transfer <manifest-path> --source-root <directory>
+```
+
+AVDeck validates the transfer manifest and file checksums, checks each
+destination's declared capabilities, and either launches the destination with
+`--avdeck-transfer` or sends a localhost IPC request to an already-running
+instance. Start from
+[`shared/templates/transfer_manifest_template.json`](shared/templates/transfer_manifest_template.json)
+when implementing an app's Send-to button.
 
 ## Distribution goal
 

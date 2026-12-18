@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from dataclasses import dataclass
@@ -14,6 +15,16 @@ SOURCE_DIRECTORY = Path(__file__).resolve().parent
 if __package__:
     from .core.app_manager import get_app_manager
     from .core.config_manager import get_config_manager
+    from .core.file_transfer import TransferCoordinator
+    from .core.transfer_intake import (
+        IntakeEndpoint,
+        TransferIntakeClient,
+        TransferIntakeConnectionError,
+        TransferIntakeError,
+        TransferIntakeServer,
+        TransferIntakeService,
+        parse_transfer_submission,
+    )
     from .utils.logger import get_logger, initialize_logging
     from .utils.path_resolver import get_resolver
 else:
@@ -23,6 +34,16 @@ else:
 
     from src.core.app_manager import get_app_manager
     from src.core.config_manager import get_config_manager
+    from src.core.file_transfer import TransferCoordinator
+    from src.core.transfer_intake import (
+        IntakeEndpoint,
+        TransferIntakeClient,
+        TransferIntakeConnectionError,
+        TransferIntakeError,
+        TransferIntakeServer,
+        TransferIntakeService,
+        parse_transfer_submission,
+    )
     from src.utils.logger import get_logger, initialize_logging
     from src.utils.path_resolver import get_resolver
 
@@ -101,9 +122,47 @@ def run(
 ) -> int:
     """Run the AVDeck desktop application."""
     services: RuntimeServices | None = None
+    intake_server: TransferIntakeServer | None = None
+    close_apps_on_exit = True
 
     try:
+        submission = parse_transfer_submission(sys.argv[1:])
+        if submission is not None:
+            config_manager = get_config_manager()
+            hub_config = config_manager.load_config("hub")
+            endpoint = IntakeEndpoint.from_hub_config(hub_config)
+            client = TransferIntakeClient(endpoint)
+            try:
+                response = client.submit(submission)
+            except TransferIntakeConnectionError:
+                services = initialize_runtime()
+                close_apps_on_exit = False
+                coordinator = TransferCoordinator(
+                    services.app_manager, get_resolver()
+                )
+                response = TransferIntakeService(
+                    services.app_manager,
+                    get_resolver(),
+                    coordinator,
+                ).submit(submission)
+
+            print(json.dumps(response, ensure_ascii=False))
+            return 0 if response.get("accepted") else 1
+
         services = initialize_runtime()
+        intake_service = TransferIntakeService(
+            services.app_manager, get_resolver()
+        )
+        intake_server = TransferIntakeServer(
+            IntakeEndpoint.from_hub_config(services.hub_config),
+            intake_service,
+        )
+        try:
+            intake_server.start()
+        except OSError as exc:
+            raise StartupError(
+                f"Could not start AVDeck transfer intake: {exc}"
+            ) from exc
 
         try:
             from PyQt6.QtWidgets import QApplication
@@ -137,8 +196,13 @@ def run(
             "for details."
         )
         return 1
+    except TransferIntakeError as exc:
+        print(f"AVDeck transfer failed: {exc}", file=sys.stderr)
+        return 1
     finally:
-        if services is not None:
+        if intake_server is not None:
+            intake_server.stop()
+        if services is not None and close_apps_on_exit:
             services.app_manager.close_all_apps()
 
 

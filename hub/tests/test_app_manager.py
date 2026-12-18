@@ -74,6 +74,9 @@ class AppManagerTests(unittest.TestCase):
                 "description": "Test app",
                 "installed": True,
                 "settings": {},
+                "handoff": {
+                    "actions": ["open", "enqueue"],
+                },
                 "paths": {
                     "appRoot": "sample",
                     "configFile": "apps/sample/config.json",

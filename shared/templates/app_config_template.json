@@ -1,0 +1,39 @@
+{
+  "appId": "sample-app",
+  "version": "1.0.0",
+  "name": "Sample App",
+  "description": "Describe this independent AVDeck app.",
+  "installed": false,
+  "entryPoint": "src/main.py",
+  "handoff": {
+    "actions": [
+      "open",
+      "enqueue",
+      "import-project"
+    ],
+    "ipc": {
+      "transport": "localhost-tcp",
+      "host": "127.0.0.1",
+      "port": 43100,
+      "timeoutSeconds": 5
+    }
+  },
+  "settings": {
+    "general": {},
+    "appearance": {},
+    "performance": {}
+  },
+  "paths": {
+    "appRoot": "sample-app",
+    "configFile": "apps/sample-app/config.json",
+    "dataDir": "shared/data/projects/sample-app"
+  },
+  "capabilities": {
+    "acceptsFrom": [
+      "audio"
+    ],
+    "outputTypes": [
+      "audio"
+    ]
+  }
+}

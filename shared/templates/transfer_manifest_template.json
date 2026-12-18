@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "transferId": "transfer-unique-id",
+  "createdAt": "2026-01-01T00:00:00Z",
+  "source": {
+    "appId": "isola",
+    "appVersion": "1.0.0",
+    "jobId": "optional-job-id",
+    "projectId": "optional-project-id"
+  },
+  "destinations": [
+    "transcod"
+  ],
+  "action": "enqueue",
+  "capabilities": [
+    "audio",
+    "stem"
+  ],
+  "files": [
+    {
+      "path": "outputs/vocals.wav",
+      "fileName": "vocals.wav",
+      "mediaType": "audio/wav",
+      "byteSize": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capabilities": [
+        "audio",
+        "stem"
+      ]
+    }
+  ],
+  "retention": {
+    "owner": "source-app",
+    "deleteWhenConsumed": false
+  },
+  "metadata": {}
+}

@@ -23,6 +23,13 @@
     "cacheCleanupIntervalHours": 24,
     "logRetentionDays": 30
   },
+  "integration": {
+    "handoff": {
+      "host": "127.0.0.1",
+      "port": 43000,
+      "timeoutSeconds": 5
+    }
+  },
   "apps": {
     "autoUpdate": false,
     "installDir": "apps"

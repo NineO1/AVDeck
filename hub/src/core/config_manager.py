@@ -235,6 +235,7 @@ class ConfigManager:
                 'ui': {'windowWidth': 1200, 'windowHeight': 800, 'appCardSize': 'medium', 'showConsole': False},
                 'paths': {'projectsDir': 'shared/data/projects', 'cacheDir': 'shared/data/cache', 'exportsDir': 'shared/data/exports', 'logsDir': 'shared/data/logs'},
                 'performance': {'maxConcurrentApps': 2, 'cacheCleanupIntervalHours': 24, 'logRetentionDays': 30},
+                'integration': {'handoff': {'host': '127.0.0.1', 'port': 43000, 'timeoutSeconds': 5}},
                 'apps': {'autoUpdate': False, 'installDir': 'apps'}
             },
             'theme': {

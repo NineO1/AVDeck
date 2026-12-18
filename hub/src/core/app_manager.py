@@ -222,6 +222,15 @@ class AppManager:
 
             config["installed"] = True
             config["entryPoint"] = manifest["entryPoint"]
+            if "handoff" in manifest:
+                if (
+                    "handoff" in config
+                    and config["handoff"] != manifest["handoff"]
+                ):
+                    raise AppPackageError(
+                        "Packaged app handoff config does not match the manifest"
+                    )
+                config["handoff"] = manifest["handoff"]
             config.setdefault("paths", {})
             config["paths"]["appRoot"] = app_id
             config["paths"]["configFile"] = (
@@ -500,7 +509,9 @@ class AppManager:
                     "App %s exited with code %d", tracked_id, exit_code
                 )
 
-    def launch_app(self, app_id: str) -> bool:
+    def launch_app(
+        self, app_id: str, arguments: list[str] | None = None
+    ) -> bool:
         """
         Launch an app as subprocess.
         
@@ -547,7 +558,7 @@ class AppManager:
                 command = [str(entry_point)]
 
             process = subprocess.Popen(
-                command,
+                command + list(arguments or []),
                 cwd=str(app_root),
                 env=env,
                 stdout=subprocess.PIPE,

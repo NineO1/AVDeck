@@ -95,6 +95,31 @@
         }
       }
     },
+    "integration": {
+      "type": "object",
+      "properties": {
+        "handoff": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["host", "port", "timeoutSeconds"],
+          "properties": {
+            "host": {
+              "const": "127.0.0.1"
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 65535
+            },
+            "timeoutSeconds": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 30
+            }
+          }
+        }
+      }
+    },
     "apps": {
       "type": "object",
       "required": ["autoUpdate", "installDir"],

@@ -6,6 +6,19 @@
   "description": "Describe this AVDeck app.",
   "entryPoint": "src/main.py",
   "configFile": "config.json",
+  "handoff": {
+    "actions": [
+      "open",
+      "enqueue",
+      "import-project"
+    ],
+    "ipc": {
+      "transport": "localhost-tcp",
+      "host": "127.0.0.1",
+      "port": 43100,
+      "timeoutSeconds": 5
+    }
+  },
   "files": [
     {
       "path": "src/main.py",

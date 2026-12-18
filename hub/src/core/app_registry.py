@@ -36,6 +36,7 @@ class App:
     config_file: str = ""
     data_dir: str = ""
     entry_point: str = ""
+    handoff: Dict[str, Any] = field(default_factory=dict)
     
     # Process management
     process_id: int = -1
@@ -60,6 +61,7 @@ class App:
             'config_file': self.config_file,
             'data_dir': self.data_dir,
             'entry_point': self.entry_point,
+            'handoff': self.handoff,
             'process_id': self.process_id,
             'accepts_from': self.accepts_from,
             'output_types': self.output_types,
@@ -90,6 +92,7 @@ class App:
             config_file=config.get('paths', {}).get('configFile', ''),
             data_dir=config.get('paths', {}).get('dataDir', ''),
             entry_point=config.get('entryPoint', ''),
+            handoff=config.get('handoff', {}),
             accepts_from=capabilities.get('acceptsFrom', []),
             output_types=capabilities.get('outputTypes', []),
             metadata=config.get('settings', {})
