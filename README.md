@@ -94,6 +94,16 @@ Start from
 [`shared/templates/app_manifest_template.json`](shared/templates/app_manifest_template.json)
 when preparing an app package.
 
+Build a package from an independent app folder:
+
+```powershell
+python hub\tools\build_app_package.py .\path\to\app --output .\packages
+```
+
+The builder validates the app config and entry point, excludes common secrets
+and generated caches, calculates SHA-256 values, includes handoff/shortcut
+metadata, and validates the generated `.avdapp` before success.
+
 ## Updates
 
 The update registry supports GitHub Releases and generic HTTPS manifests.

@@ -263,7 +263,7 @@ class ConfigManager:
         """Return the schema associated with a configuration name."""
         if config_name in ("hub", "theme", "updates"):
             return config_name
-        if config_name.startswith("app:"):
+        if config_name == "app" or config_name.startswith("app:"):
             return "app"
         raise ValueError(f"Unknown config type: {config_name}")
 
