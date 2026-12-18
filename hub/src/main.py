@@ -189,15 +189,18 @@ def run(
     except StartupError as exc:
         _show_startup_error(str(exc))
         return 1
+    except TransferIntakeError as exc:
+        logging.getLogger("AVDeck").warning(
+            "AVDeck transfer submission failed: %s", exc
+        )
+        print(f"AVDeck transfer failed: {exc}", file=sys.stderr)
+        return 1
     except Exception:
         logging.getLogger("AVDeck").exception("Unexpected AVDeck startup failure")
         _show_startup_error(
             "An unexpected error occurred. See shared/data/logs/avdeck.log "
             "for details."
         )
-        return 1
-    except TransferIntakeError as exc:
-        print(f"AVDeck transfer failed: {exc}", file=sys.stderr)
         return 1
     finally:
         if intake_server is not None:

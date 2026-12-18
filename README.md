@@ -49,6 +49,13 @@ python -m venv .venv
 python -m pip install -r hub\requirements.txt
 ```
 
+Build the portable Windows distribution:
+
+```powershell
+python -m pip install -r hub\requirements-build.txt
+python hub\tools\build_avdeck.py
+```
+
 Run AVDeck from source:
 
 ```powershell
@@ -148,4 +155,7 @@ the user's Windows path in package data.
 ## Distribution goal
 
 The Hub is designed to become a portable Windows `.exe`. Source code does not
-depend on the original developer drive or installation path.
+depend on the original developer drive or installation path. The supported
+packaging layout is a portable `AVDeck` folder containing `AVDeck.exe`,
+PyInstaller runtime files, writable `apps/` and `shared/data/`, and the bundled
+configuration/resources copied from the repository.
