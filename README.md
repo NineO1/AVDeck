@@ -22,6 +22,10 @@ AVDeck is under active development. The current foundation includes:
 - Rotating diagnostics
 - Safe `.avdapp` package validation with SHA-256 checks
 - Transactional app installation and managed uninstallation
+- App launching with running/exited process status
+- Rollback-safe version updates with compatible setting preservation
+- HTTPS update manifests, bounded downloads, and package verification
+- Explicit manual update checks and confirmation from app cards
 - App package version and install metadata
 - PyQt6 Hub window with Install and Uninstall actions
 - Automated tests for core workflows and package safety
@@ -88,10 +92,18 @@ when preparing an app package.
 
 ## Updates
 
-The initial update registry supports GitHub Releases and generic HTTPS
-manifests. Update downloading is disabled until trusted release URLs are
-configured. Credentials, signing keys, and environment-specific paths must
-never be committed.
+The update registry supports GitHub Releases and generic HTTPS manifests.
+Publishing requires a `latest.json` file following
+[`shared/templates/latest_manifest_template.json`](shared/templates/latest_manifest_template.json).
+Update downloading is disabled until trusted release URLs are configured.
+
+When an update is requested, AVDeck validates the manifest, requires HTTPS,
+limits download size, verifies SHA-256, asks for confirmation, and applies a
+newer version transactionally. Compatible app settings are retained; shared
+projects and exports remain untouched; failures restore the previous version.
+
+Credentials, signing keys, and environment-specific paths must never be
+committed.
 
 ## Distribution goal
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QAction, QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QFileDialog,
@@ -40,15 +40,32 @@ class MainWindow(QMainWindow):
 
         try:
             from ..core.app_manager import AppUninstallError
+            from ..core.app_manager import AppUpdateError
             from ..core.app_package import AppPackageError
+            from ..core.update_client import UpdateClient, UpdateClientError
             from ..utils.path_resolver import get_resolver
         except ImportError:
-            from src.core.app_manager import AppUninstallError
+            from src.core.app_manager import (
+                AppUninstallError,
+                AppUpdateError,
+            )
             from src.core.app_package import AppPackageError
+            from src.core.update_client import UpdateClient, UpdateClientError
             from src.utils.path_resolver import get_resolver
 
         self._app_uninstall_error = AppUninstallError
+        self._app_update_error = AppUpdateError
         self._app_package_error = AppPackageError
+        self._update_client_error = UpdateClientError
+        self.update_client = UpdateClient()
+        self._app_card_controls: dict[
+            str,
+            tuple[
+                QPushButton,
+                QPushButton | None,
+                QPushButton | None,
+            ],
+        ] = {}
         self.resolver = get_resolver()
         self.assets_path = Path(self.resolver.get_path("assets"))
         hub_icon = self.assets_path / "Hub-ico.ico"
@@ -113,6 +130,10 @@ class MainWindow(QMainWindow):
         self._build_menu()
         self._apply_theme(colors)
         self.refresh_apps()
+        self._status_timer = QTimer(self)
+        self._status_timer.setInterval(1000)
+        self._status_timer.timeout.connect(self._refresh_runtime_status)
+        self._status_timer.start()
 
     def _create_app_card(self, app: Any, assets_path: Path) -> QFrame:
         card = QFrame()
@@ -145,7 +166,27 @@ class MainWindow(QMainWindow):
         card_layout.addWidget(logo_label)
         card_layout.addWidget(name_label)
 
+        open_button = QPushButton("Open", card)
+        open_button.setObjectName("OpenButton")
+        open_button.clicked.connect(
+            lambda _checked=False, app_id=app.appId: self.request_launch(
+                app_id
+            )
+        )
+        card_layout.addWidget(open_button)
+
+        update_button = None
+        uninstall_button = None
         if self._is_avdeck_managed(app):
+            update_button = QPushButton("Check for updates", card)
+            update_button.setObjectName("UpdateButton")
+            update_button.clicked.connect(
+                lambda _checked=False, app_id=app.appId: self.request_update(
+                    app_id
+                )
+            )
+            card_layout.addWidget(update_button)
+
             uninstall_button = QPushButton("Uninstall", card)
             uninstall_button.setObjectName("UninstallButton")
             uninstall_button.clicked.connect(
@@ -158,6 +199,12 @@ class MainWindow(QMainWindow):
         if icon.exists():
             card.setProperty("iconPath", str(icon))
 
+        self._app_card_controls[app.appId] = (
+            open_button,
+            update_button,
+            uninstall_button,
+        )
+        self._sync_app_card_controls(app.appId)
         return card
 
     def _is_avdeck_managed(self, app: Any) -> bool:
@@ -168,6 +215,7 @@ class MainWindow(QMainWindow):
 
     def refresh_apps(self) -> None:
         """Rebuild app cards after an install or uninstall."""
+        self._app_card_controls.clear()
         while self.apps_layout.count():
             item = self.apps_layout.takeAt(0)
             widget = item.widget()
@@ -193,6 +241,52 @@ class MainWindow(QMainWindow):
             self.apps_layout.addWidget(empty, 0, 0)
 
         self.status_label.setText(f"{len(apps)} app(s) installed")
+
+    def request_launch(self, app_id: str) -> bool:
+        """Launch an installed app from its card."""
+        app = self.runtime.app_manager.get_app(app_id)
+        if app is None:
+            QMessageBox.warning(
+                self, "Launch failed", f"App {app_id} is not installed."
+            )
+            return False
+
+        if self.runtime.app_manager.is_app_running(app_id):
+            self._sync_app_card_controls(app_id)
+            return False
+
+        if not self.runtime.app_manager.launch_app(app_id):
+            QMessageBox.warning(
+                self,
+                "Launch failed",
+                (
+                    f"{app.name} could not be started. See "
+                    "shared/data/logs/avdeck.log for details."
+                ),
+            )
+            return False
+
+        self._sync_app_card_controls(app_id)
+        return True
+
+    def _sync_app_card_controls(self, app_id: str) -> None:
+        controls = self._app_card_controls.get(app_id)
+        if controls is None:
+            return
+
+        open_button, update_button, uninstall_button = controls
+        running = self.runtime.app_manager.is_app_running(app_id)
+        open_button.setText("Running" if running else "Open")
+        open_button.setEnabled(not running)
+        if update_button is not None:
+            update_button.setEnabled(not running)
+        if uninstall_button is not None:
+            uninstall_button.setEnabled(not running)
+
+    def _refresh_runtime_status(self) -> None:
+        self.runtime.app_manager.refresh_process_states()
+        for app_id in list(self._app_card_controls):
+            self._sync_app_card_controls(app_id)
 
     def request_install(self) -> None:
         """Ask for an AVDeck package and install it."""
@@ -249,6 +343,124 @@ class MainWindow(QMainWindow):
             f"{app_id} was removed from AVDeck. Shared data was preserved.",
         )
         return True
+
+    def request_update(self, app_id: str) -> bool:
+        """Check, confirm, download, and apply one app update."""
+        app = self.runtime.app_manager.get_app(app_id)
+        if app is None:
+            QMessageBox.warning(
+                self, "Update failed", f"App {app_id} is not installed."
+            )
+            return False
+
+        package_path: Path | None = None
+        try:
+            available = self.update_client.check_app(app_id)
+            if available is None:
+                QMessageBox.information(
+                    self,
+                    "Updates unavailable",
+                    (
+                        "Online updates are disabled or this app has no "
+                        "configured update source."
+                    ),
+                )
+                return False
+
+            available_version = self._version_tuple(
+                available.latest_version
+            )
+            installed_version = self._version_tuple(app.version)
+            if available_version <= installed_version:
+                QMessageBox.information(
+                    self,
+                    "No update available",
+                    f"{app.name} is already at version {app.version}.",
+                )
+                return False
+
+            if available.minimum_hub_version:
+                hub_version = self._version_tuple(
+                    (Path(self.resolver.get_base_path()) / "VERSION")
+                    .read_text(encoding="utf-8-sig")
+                    .strip()
+                )
+                if hub_version < self._version_tuple(
+                    available.minimum_hub_version
+                ):
+                    QMessageBox.warning(
+                        self,
+                        "AVDeck update required",
+                        (
+                            f"{app.name} {available.latest_version} requires "
+                            f"AVDeck {available.minimum_hub_version}."
+                        ),
+                    )
+                    return False
+
+            if not self._confirm_available_update(app, available):
+                return False
+
+            downloaded = self.update_client.download_app(app_id)
+            if downloaded is None:
+                raise self._update_client_error(
+                    "The update source became unavailable"
+                )
+            package_path = downloaded.package_path
+
+            if (
+                downloaded.manifest.latest_version
+                != available.latest_version
+                and not self._confirm_available_update(
+                    app, downloaded.manifest
+                )
+            ):
+                return False
+
+            updated = self.runtime.app_manager.update_app(
+                app_id, package_path
+            )
+        except (
+            self._update_client_error,
+            self._app_update_error,
+            self._app_package_error,
+            OSError,
+            ValueError,
+        ) as exc:
+            QMessageBox.warning(self, "Update failed", str(exc))
+            return False
+        finally:
+            if package_path is not None:
+                package_path.unlink(missing_ok=True)
+
+        self.refresh_apps()
+        QMessageBox.information(
+            self,
+            "Update complete",
+            f"{updated.name} was updated to version {updated.version}.",
+        )
+        return True
+
+    def _confirm_available_update(self, app: Any, available: Any) -> bool:
+        response = QMessageBox.question(
+            self,
+            "Install app update",
+            (
+                f"Update {app.name} from {app.version} to "
+                f"{available.latest_version}?\n\n"
+                f"Release notes:\n{available.release_notes_url}"
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return response == QMessageBox.StandardButton.Yes
+
+    @staticmethod
+    def _version_tuple(version: str) -> tuple[int, int, int]:
+        parts = version.strip().split(".")
+        if len(parts) != 3 or any(not part.isdigit() for part in parts):
+            raise ValueError(f"Invalid semantic version: {version!r}")
+        return tuple(int(part) for part in parts)
 
     def _build_menu(self) -> None:
         menu_bar = self.menuBar()
@@ -309,6 +521,20 @@ class MainWindow(QMainWindow):
                 color: {colors["text"]};
                 background: {colors["primary"]};
                 border: 1px solid {colors["border"]};
+                border-radius: 6px;
+                padding: 6px;
+            }}
+            #OpenButton {{
+                color: {colors["text"]};
+                background: {colors["primary"]};
+                border: 1px solid {colors["border"]};
+                border-radius: 6px;
+                padding: 6px;
+            }}
+            #UpdateButton {{
+                color: {colors["text"]};
+                background: {colors["accent"]};
+                border: 1px solid {colors["accent"]};
                 border-radius: 6px;
                 padding: 6px;
             }}

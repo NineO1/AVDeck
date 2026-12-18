@@ -14,8 +14,10 @@ import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
+from copy import deepcopy
 from pathlib import Path
 from typing import Dict, List, Optional
+from uuid import uuid4
 
 from .app_package import (
     AppPackageError,
@@ -32,6 +34,49 @@ logger = get_logger(__name__)
 
 class AppUninstallError(ValueError):
     """Raised when AVDeck cannot safely uninstall an app."""
+
+
+class AppUpdateError(ValueError):
+    """Raised when AVDeck cannot safely update an app."""
+
+
+def _same_value_type(value: object, other: object) -> bool:
+    if isinstance(value, bool) or isinstance(other, bool):
+        return isinstance(value, bool) and isinstance(other, bool)
+    return isinstance(value, type(other))
+
+
+def _merge_compatible_settings(
+    defaults: object, previous: object
+) -> object:
+    """Keep previous values only where the incoming setting shape remains."""
+    if isinstance(defaults, dict) and isinstance(previous, dict):
+        merged = deepcopy(defaults)
+        for key, default_value in defaults.items():
+            if key in previous:
+                old_value = previous[key]
+                if (
+                    isinstance(default_value, dict)
+                    and isinstance(old_value, dict)
+                ):
+                    merged[key] = _merge_compatible_settings(
+                        default_value, old_value
+                    )
+                elif _same_value_type(default_value, old_value):
+                    merged[key] = deepcopy(old_value)
+        return merged
+    return deepcopy(defaults)
+
+
+def _parse_version(version: str) -> tuple[int, int, int]:
+    parts = version.split(".")
+    if (
+        len(parts) != 3
+        or any(not part.isdigit() for part in parts)
+        or any(part != "0" and part.startswith("0") for part in parts)
+    ):
+        raise AppUpdateError(f"Invalid semantic version: {version!r}")
+    return tuple(int(part) for part in parts)
 
 
 class AppManager:
@@ -133,6 +178,7 @@ class AppManager:
         Returns:
             List[App]: List of running apps
         """
+        self.refresh_process_states()
         return self._registry.get_running_apps()
 
     def install_app(self, package_path: str | Path) -> App:
@@ -289,6 +335,127 @@ class AppManager:
         logger.info("Uninstalled app %s while preserving shared data", app_id)
         return True
 
+    def update_app(self, app_id: str, package_path: str | Path) -> App:
+        """Replace an installed app with a newer validated package."""
+        if self.is_app_running(app_id):
+            raise AppUpdateError(f"Close {app_id} before updating it")
+
+        current_app = self.get_app(app_id)
+        if current_app is None:
+            raise AppUpdateError(f"App is not installed: {app_id}")
+
+        incoming = validate_app_package(package_path)
+        if incoming.manifest["appId"] != app_id:
+            raise AppUpdateError(
+                f"Package is for {incoming.manifest['appId']!r}, not {app_id!r}"
+            )
+
+        incoming_version = _parse_version(incoming.manifest["version"])
+        if incoming_version <= _parse_version(current_app.version):
+            raise AppUpdateError(
+                f"Update version {incoming.manifest['version']} is not newer "
+                f"than installed version {current_app.version}"
+            )
+
+        apps_path = Path(self._resolver.get_path("apps")).resolve()
+        app_path = apps_path / app_id
+        metadata_path = app_path / ".avdeck-install.json"
+        try:
+            with metadata_path.open(encoding="utf-8-sig") as metadata_file:
+                metadata = json.load(metadata_file)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AppUpdateError(
+                f"{app_id} is not recognized as an AVDeck-managed install"
+            ) from exc
+
+        if (
+            not isinstance(metadata, dict)
+            or metadata.get("schemaVersion") != 1
+            or metadata.get("managedBy") != "AVDeck"
+            or metadata.get("appId") != app_id
+        ):
+            raise AppUpdateError(
+                f"{app_id} has invalid AVDeck installation metadata"
+            )
+
+        config_path = app_path / "config.json"
+        try:
+            with config_path.open(encoding="utf-8-sig") as config_file:
+                previous_config = json.load(config_file)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AppUpdateError(
+                f"Could not read installed app configuration: {exc}"
+            ) from exc
+
+        backup_path = apps_path / f".{app_id}-backup-{uuid4().hex}"
+        app_path.rename(backup_path)
+        update_committed = False
+
+        try:
+            installed_app = self.install_app(package_path)
+            installed_config_path = app_path / "config.json"
+            with installed_config_path.open(
+                encoding="utf-8-sig"
+            ) as config_file:
+                installed_config = json.load(config_file)
+
+            installed_config["settings"] = _merge_compatible_settings(
+                installed_config.get("settings", {}),
+                previous_config.get("settings", {}),
+            )
+            if not self._config_manager.validate_config(
+                installed_config, "app"
+            ):
+                raise AppUpdateError("Updated app config failed validation")
+
+            with installed_config_path.open(
+                "w", encoding="utf-8"
+            ) as config_file:
+                json.dump(
+                    installed_config,
+                    config_file,
+                    indent=2,
+                    ensure_ascii=False,
+                )
+
+            self._config_manager.clear_cache(f"app:{app_id}")
+            installed_app = App.from_config(app_id, installed_config)
+            self._registry.add_app(installed_app)
+            update_committed = True
+            logger.info(
+                "Updated app %s from %s to %s",
+                app_id,
+                current_app.version,
+                installed_app.version,
+            )
+            return installed_app
+        except Exception as exc:
+            try:
+                if app_path.exists():
+                    shutil.rmtree(app_path)
+                if backup_path.exists():
+                    backup_path.rename(app_path)
+                self._registry.add_app(current_app)
+                self._config_manager.clear_cache(f"app:{app_id}")
+            except OSError as restore_exc:
+                raise AppUpdateError(
+                    f"Update failed and the previous {app_id} version could "
+                    f"not be restored: {restore_exc}"
+                ) from exc
+            if isinstance(exc, (AppPackageError, AppUpdateError)):
+                raise
+            raise AppUpdateError(f"Could not update {app_id}: {exc}") from exc
+        finally:
+            if update_committed:
+                try:
+                    shutil.rmtree(backup_path)
+                except OSError:
+                    logger.warning(
+                        "Updated %s but could not remove backup %s",
+                        app_id,
+                        backup_path,
+                    )
+
     def is_app_running(self, app_id: str) -> bool:
         """
         Check if an app is currently running.
@@ -299,7 +466,39 @@ class AppManager:
         Returns:
             bool: True if running
         """
+        self.refresh_process_states(app_id)
         return app_id in self._running_processes
+
+    def refresh_process_states(self, app_id: str | None = None) -> None:
+        """Reconcile registry status with externally launched app processes."""
+        tracked = (
+            [app_id]
+            if app_id is not None and app_id in self._running_processes
+            else list(self._running_processes)
+        )
+        for tracked_id in tracked:
+            process = self._running_processes.get(tracked_id)
+            if process is None:
+                continue
+
+            exit_code = process.poll()
+            if exit_code is None:
+                continue
+
+            del self._running_processes[tracked_id]
+            app = self.get_app(tracked_id)
+            if app is None:
+                continue
+
+            app.process_id = -1
+            if exit_code == 0:
+                app.status = AppStatus.IDLE
+                logger.info("App exited: %s", tracked_id)
+            else:
+                app.status = AppStatus.ERROR
+                logger.warning(
+                    "App %s exited with code %d", tracked_id, exit_code
+                )
 
     def launch_app(self, app_id: str) -> bool:
         """

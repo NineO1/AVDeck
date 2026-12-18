@@ -6,12 +6,17 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
+from unittest.mock import Mock
 
 
 HUB_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HUB_ROOT))
 
-from src.core.app_manager import AppManager, AppUninstallError
+from src.core.app_manager import (
+    AppManager,
+    AppUninstallError,
+    AppUpdateError,
+)
 from src.core.app_package import AppPackageError
 from src.core.app_registry import AppRegistry
 
@@ -45,7 +50,7 @@ class ConfigManagerStub:
         return (
             config_name == "app"
             and config.get("appId") == "sample-app"
-            and config.get("version") == "1.0.0"
+            and bool(config.get("version"))
         )
 
     @staticmethod
@@ -119,6 +124,37 @@ class AppManagerTests(unittest.TestCase):
 
         self.assertEqual(manager.get_installed_apps(), [])
         self.assertFalse(manager.is_app_running("missing"))
+
+    def test_reconciles_process_exit_status(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            apps_path = Path(temp_dir) / "apps"
+            apps_path.mkdir()
+
+            with (
+                patch(
+                    "src.core.app_manager.get_resolver",
+                    return_value=ResolverStub(apps_path),
+                ),
+                patch(
+                    "src.core.app_manager.get_config_manager",
+                    return_value=ConfigManagerStub(apps_path),
+                ),
+            ):
+                manager = AppManager()
+
+            app = Mock(
+                appId="sample-app",
+                status=Mock(),
+                process_id=123,
+            )
+            manager._registry.add_app(app)
+            process = Mock()
+            process.poll.return_value = 0
+            manager._running_processes["sample-app"] = process
+
+            self.assertFalse(manager.is_app_running("sample-app"))
+            self.assertEqual(app.process_id, -1)
+            self.assertEqual(app.status.value, "idle")
 
     def test_installs_valid_package_transactionally(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -260,7 +296,9 @@ class AppManagerTests(unittest.TestCase):
             ):
                 manager = AppManager()
                 manager.install_app(package_path)
-                manager._running_processes["sample-app"] = object()
+                process = Mock()
+                process.poll.return_value = None
+                manager._running_processes["sample-app"] = process
                 with self.assertRaisesRegex(
                     AppUninstallError, "Close sample-app"
                 ):
@@ -311,18 +349,145 @@ class AppManagerTests(unittest.TestCase):
 
             self.assertTrue(app_path.is_dir())
 
+    def test_update_replaces_app_and_preserves_compatible_settings(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            apps_path = root / "apps"
+            apps_path.mkdir()
+            old_package = self._create_package(root, version="1.0.0")
+
+            with (
+                patch(
+                    "src.core.app_manager.get_resolver",
+                    return_value=ResolverStub(apps_path),
+                ),
+                patch(
+                    "src.core.app_manager.get_config_manager",
+                    return_value=ConfigManagerStub(apps_path),
+                ),
+            ):
+                manager = AppManager()
+                manager.install_app(old_package)
+                old_config_path = apps_path / "sample-app" / "config.json"
+                old_config = json.loads(old_config_path.read_text())
+                old_config["settings"] = {
+                    "theme": "custom",
+                    "workers": 7,
+                    "obsolete": "remove-me",
+                }
+                old_config_path.write_text(json.dumps(old_config))
+
+                new_package = self._create_package(
+                    root,
+                    version="2.0.0",
+                    settings={
+                        "theme": "default",
+                        "workers": 4,
+                        "newOption": True,
+                    },
+                )
+                updated = manager.update_app("sample-app", new_package)
+                updated_config = json.loads(old_config_path.read_text())
+
+            self.assertEqual(updated.version, "2.0.0")
+            self.assertEqual(
+                updated_config["settings"],
+                {
+                    "theme": "custom",
+                    "workers": 7,
+                    "newOption": True,
+                },
+            )
+            self.assertFalse(
+                list(apps_path.glob(".sample-app-backup-*"))
+            )
+
+    def test_update_restores_previous_version_after_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            apps_path = root / "apps"
+            apps_path.mkdir()
+            old_package = self._create_package(root, version="1.0.0")
+
+            with (
+                patch(
+                    "src.core.app_manager.get_resolver",
+                    return_value=ResolverStub(apps_path),
+                ),
+                patch(
+                    "src.core.app_manager.get_config_manager",
+                    return_value=ConfigManagerStub(apps_path),
+                ),
+            ):
+                manager = AppManager()
+                manager.install_app(old_package)
+                new_package = self._create_package(
+                    root, version="2.0.0"
+                )
+                with (
+                    patch.object(
+                        manager,
+                        "install_app",
+                        side_effect=AppPackageError("simulated failure"),
+                    ),
+                    self.assertRaisesRegex(
+                        AppPackageError, "simulated failure"
+                    ),
+                ):
+                    manager.update_app("sample-app", new_package)
+
+            self.assertTrue((apps_path / "sample-app").is_dir())
+            restored = json.loads(
+                (apps_path / "sample-app" / "config.json").read_text()
+            )
+            self.assertEqual(restored["version"], "1.0.0")
+            self.assertEqual(manager.get_app("sample-app").version, "1.0.0")
+            self.assertFalse(
+                list(apps_path.glob(".sample-app-backup-*"))
+            )
+
+    def test_update_rejects_same_version(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            apps_path = root / "apps"
+            apps_path.mkdir()
+            package = self._create_package(root, version="1.0.0")
+
+            with (
+                patch(
+                    "src.core.app_manager.get_resolver",
+                    return_value=ResolverStub(apps_path),
+                ),
+                patch(
+                    "src.core.app_manager.get_config_manager",
+                    return_value=ConfigManagerStub(apps_path),
+                ),
+            ):
+                manager = AppManager()
+                manager.install_app(package)
+                with self.assertRaisesRegex(
+                    AppUpdateError, "not newer"
+                ):
+                    manager.update_app("sample-app", package)
+
     @staticmethod
-    def _create_package(root: Path) -> Path:
+    def _create_package(
+        root: Path,
+        version: str = "1.0.0",
+        settings: dict | None = None,
+    ) -> Path:
         payload = {
             "src/main.py": b"print('sample')\n",
             "config.json": json.dumps(
                 {
                     "appId": "sample-app",
-                    "version": "1.0.0",
+                    "version": version,
                     "name": "Sample App",
                     "description": "Test package",
                     "installed": False,
-                    "settings": {},
+                    "settings": settings or {},
                     "paths": {
                         "appRoot": "sample-app",
                         "configFile": "config.json",
@@ -339,7 +504,7 @@ class AppManagerTests(unittest.TestCase):
             "formatVersion": 1,
             "appId": "sample-app",
             "name": "Sample App",
-            "version": "1.0.0",
+            "version": version,
             "entryPoint": "src/main.py",
             "configFile": "config.json",
             "files": [
