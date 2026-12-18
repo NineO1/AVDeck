@@ -7,8 +7,8 @@
     "performanceMode": "balanced"
   },
   "ui": {
-    "windowWidth": 1200,
-    "windowHeight": 800,
+    "windowWidth": 1060,
+    "windowHeight": 660,
     "appCardSize": "medium",
     "showConsole": false
   },

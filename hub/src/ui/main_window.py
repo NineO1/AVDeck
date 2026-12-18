@@ -1,211 +1,417 @@
-"""Main application window for the AVDeck hub."""
+"""Application shell for the AVDeck Hub."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QAction, QIcon, QPixmap
+from PyQt6.QtCore import QEvent, QPoint, Qt, QTimer
+from PyQt6.QtGui import QAction, QIcon, QMouseEvent
 from PyQt6.QtWidgets import (
     QFileDialog,
     QFrame,
-    QGridLayout,
+    QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
+    QStackedWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 
 class MainWindow(QMainWindow):
-    """Minimal AVDeck shell shown after runtime initialization."""
+    """Frameless AVDeck client for installing and launching independent apps."""
 
     def __init__(self, runtime: Any) -> None:
         super().__init__()
         self.runtime = runtime
         self.hub_config = runtime.hub_config
+        self._drag_offset: QPoint | None = None
+        self._active_filter = "all"
+        self._update_available: dict[str, str] = {}
+        self._app_card_controls: dict[str, dict[str, Any]] = {}
 
         try:
-            from ..core.app_manager import AppUninstallError
-            from ..core.app_manager import AppUpdateError
+            from ..core.app_manager import AppUninstallError, AppUpdateError
             from ..core.app_package import AppPackageError
+            from ..core.config_manager import get_config_manager
             from ..core.update_client import UpdateClient, UpdateClientError
             from .theme_manager import get_theme_manager
             from ..utils.path_resolver import get_resolver
         except ImportError:
-            from src.core.app_manager import (
-                AppUninstallError,
-                AppUpdateError,
-            )
+            from src.core.app_manager import AppUninstallError, AppUpdateError
             from src.core.app_package import AppPackageError
+            from src.core.config_manager import get_config_manager
             from src.core.update_client import UpdateClient, UpdateClientError
             from src.ui.theme_manager import get_theme_manager
             from src.utils.path_resolver import get_resolver
 
-        self.theme_manager = get_theme_manager()
-        self.theme = self.theme_manager.theme
-        colors = self.theme["colors"]
-        ui = self.hub_config["ui"]
-        layout = self.theme["layout"]
-        self.setObjectName("AVDeckMainWindow")
-        self.setWindowTitle(self.hub_config["hub"]["name"])
-        self.resize(ui["windowWidth"], ui["windowHeight"])
         self._app_uninstall_error = AppUninstallError
         self._app_update_error = AppUpdateError
         self._app_package_error = AppPackageError
         self._update_client_error = UpdateClientError
+        self.theme_manager = get_theme_manager()
+        self.theme = self.theme_manager.theme
+        self.config_manager = get_config_manager()
+        self.catalog = self.config_manager.load_config("catalog")["apps"]
         self.update_client = UpdateClient()
-        self._app_card_controls: dict[
-            str,
-            tuple[
-                QPushButton,
-                QPushButton | None,
-                QPushButton | None,
-            ],
-        ] = {}
         self.resolver = get_resolver()
         self.assets_path = Path(self.resolver.get_path("assets"))
+
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+        self.setObjectName("AVDeckMainWindow")
+        self.setWindowTitle("AVDeck")
+        ui = self.hub_config["ui"]
+        self.resize(ui["windowWidth"], ui["windowHeight"])
+        self.setMinimumSize(900, 600)
         hub_icon = self.assets_path / "Hub-ico.ico"
-        hub_logo = self.assets_path / "AVDeck main.jpeg"
         if hub_icon.exists():
             self.setWindowIcon(QIcon(str(hub_icon)))
 
-        central = QWidget(self)
-        root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(
-            layout["spacing"]["lg"],
-            layout["spacing"]["lg"],
-            layout["spacing"]["lg"],
-            layout["spacing"]["lg"],
-        )
-        root_layout.setSpacing(layout["spacing"]["md"])
+        shell = QFrame(self)
+        shell.setObjectName("WindowShell")
+        shell_layout = QVBoxLayout(shell)
+        shell_layout.setContentsMargins(0, 0, 0, 0)
+        shell_layout.setSpacing(0)
 
-        header = QFrame(central)
-        header.setObjectName("BrandHeader")
-        header_layout = QVBoxLayout(header)
-        header_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.title_bar = self._create_title_bar(shell)
+        self.title_bar.installEventFilter(self)
+        shell_layout.addWidget(self.title_bar)
 
-        logo_label = QLabel(header)
-        logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        if hub_logo.exists():
-            pixmap = QPixmap(str(hub_logo))
-            logo_label.setPixmap(
-                pixmap.scaled(
-                    180,
-                    180,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
-        else:
-            logo_label.setText("AVDeck")
+        content = QWidget(shell)
+        content_layout = QHBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
 
-        title_label = QLabel("AVDeck", header)
-        title_label.setObjectName("BrandTitle")
-        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.sidebar = self._create_sidebar(content)
+        content_layout.addWidget(self.sidebar)
 
-        header_layout.addWidget(logo_label)
-        header_layout.addWidget(title_label)
-        root_layout.addWidget(header)
+        self.pages = QStackedWidget(content)
+        self.pages.setObjectName("MainPages")
+        self.apps_page = self._create_apps_page()
+        self.updates_page = self._create_updates_page()
+        self.pages.addWidget(self.apps_page)
+        self.pages.addWidget(self.updates_page)
+        content_layout.addWidget(self.pages, 1)
+        shell_layout.addWidget(content, 1)
 
-        apps_scroll = QScrollArea(central)
-        apps_scroll.setObjectName("AppsScroll")
-        apps_scroll.setWidgetResizable(True)
-        apps_container = QWidget(apps_scroll)
-        self.apps_layout = QGridLayout(apps_container)
-        self.apps_layout.setContentsMargins(0, 0, 0, 0)
-        self.apps_layout.setSpacing(layout["spacing"]["md"])
-
-        apps_scroll.setWidget(apps_container)
-        root_layout.addWidget(apps_scroll, 1)
-
-        self.status_label = QLabel(central)
-        self.status_label.setObjectName("StatusBar")
-        root_layout.addWidget(self.status_label)
-
-        self.setCentralWidget(central)
-        self._build_menu()
-        self._apply_theme(colors)
+        self.setCentralWidget(shell)
+        self._apply_theme()
         self.refresh_apps()
         self._status_timer = QTimer(self)
         self._status_timer.setInterval(1000)
         self._status_timer.timeout.connect(self._refresh_runtime_status)
         self._status_timer.start()
 
-    def _create_app_card(self, app: Any, assets_path: Path) -> QFrame:
-        card = QFrame()
-        card.setObjectName("AppCard")
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(12, 12, 12, 12)
+    def _create_title_bar(self, parent: QWidget) -> QFrame:
+        layout_config = self.theme["layout"]
+        bar = QFrame(parent)
+        bar.setObjectName("TitleBar")
+        bar.setFixedHeight(layout_config["topBarHeight"])
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(16, 0, 10, 0)
+        row.setSpacing(16)
 
-        logo = assets_path / f"{app.name}-main.jpeg"
-        icon = assets_path / f"{app.name}-ico.ico"
-
-        logo_label = QLabel(card)
-        logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        logo_pixmap = QPixmap(str(logo)) if logo.exists() else QPixmap()
-        if not logo_pixmap.isNull():
-            logo_label.setPixmap(
-                logo_pixmap.scaled(
-                    100,
-                    100,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
+        brand = QWidget(bar)
+        brand.setFixedWidth(layout_config["sidebarWidth"] - 16)
+        brand_layout = QHBoxLayout(brand)
+        brand_layout.setContentsMargins(0, 0, 0, 0)
+        brand_layout.setSpacing(10)
+        icon_label = QLabel(brand)
+        icon_label.setObjectName("HubIcon")
+        icon_label.setFixedSize(28, 28)
+        icon = self.assets_path / "Hub-ico.ico"
+        if icon.exists():
+            icon_label.setPixmap(
+                QIcon(str(icon)).pixmap(28, 28)
             )
         else:
-            logo_label.setText(app.name)
+            icon_label.setText("A")
+            icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_name = QLabel("AVDeck", brand)
+        brand_name.setObjectName("HubName")
+        brand_layout.addWidget(icon_label)
+        brand_layout.addWidget(brand_name)
+        brand_layout.addStretch(1)
+        row.addWidget(brand)
 
-        name_label = QLabel(app.name, card)
-        name_label.setObjectName("AppName")
-        name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        card_layout.addWidget(logo_label)
-        card_layout.addWidget(name_label)
-
-        open_button = QPushButton("Open", card)
-        open_button.setObjectName("OpenButton")
-        open_button.clicked.connect(
-            lambda _checked=False, app_id=app.appId: self.request_launch(
-                app_id
-            )
+        self.search_input = QLineEdit(bar)
+        self.search_input.setObjectName("SearchInput")
+        self.search_input.setFixedWidth(layout_config["searchWidth"])
+        self.search_input.setPlaceholderText(
+            "Search apps, tutorials, and tools..."
         )
-        card_layout.addWidget(open_button)
+        self.search_input.textChanged.connect(self.refresh_apps)
+        row.addWidget(self.search_input, 0, Qt.AlignmentFlag.AlignCenter)
+        row.addStretch(1)
 
-        update_button = None
-        uninstall_button = None
-        if self._is_avdeck_managed(app):
-            update_button = QPushButton("Check for updates", card)
-            update_button.setObjectName("UpdateButton")
-            update_button.clicked.connect(
-                lambda _checked=False, app_id=app.appId: self.request_update(
-                    app_id
+        self.updates_badge = QLabel("0", bar)
+        self.updates_badge.setObjectName("UpdatesBadge")
+        self.updates_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.updates_badge.setVisible(False)
+        row.addWidget(self.updates_badge)
+
+        refresh_button = QToolButton(bar)
+        refresh_button.setObjectName("TitleAction")
+        refresh_button.setText("↻")
+        refresh_button.setToolTip("Show available updates")
+        refresh_button.clicked.connect(
+            lambda: self._navigate("updates")
+        )
+        row.addWidget(refresh_button)
+
+        for label, action in (
+            ("−", self.showMinimized),
+            ("□", self._toggle_maximized),
+            ("×", self.close),
+        ):
+            button = QToolButton(bar)
+            button.setObjectName(
+                "CloseButton" if label == "×" else "WindowButton"
+            )
+            button.setText(label)
+            button.clicked.connect(action)
+            row.addWidget(button)
+        return bar
+
+    def _create_sidebar(self, parent: QWidget) -> QFrame:
+        sidebar = QFrame(parent)
+        sidebar.setObjectName("Sidebar")
+        sidebar.setFixedWidth(self.theme["layout"]["sidebarWidth"])
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
+        self.apps_nav = self._nav_button("Apps", "apps")
+        self.updates_nav = self._nav_button("Updates", "updates")
+        layout.addWidget(self.apps_nav)
+        layout.addWidget(self.updates_nav)
+        layout.addStretch(1)
+
+        self.settings_nav = QPushButton("Settings", sidebar)
+        self.settings_nav.setObjectName("SettingsNav")
+        self.settings_nav.clicked.connect(self.open_settings)
+        layout.addWidget(self.settings_nav)
+        return sidebar
+
+    def _nav_button(self, text: str, page: str) -> QPushButton:
+        button = QPushButton(text)
+        button.setObjectName("NavButton")
+        button.setCheckable(True)
+        button.clicked.connect(lambda: self._navigate(page))
+        button.setProperty("active", page == "apps")
+        button.setChecked(page == "apps")
+        return button
+
+    def _create_apps_page(self) -> QWidget:
+        page = QWidget()
+        page.setObjectName("MainCanvas")
+        layout = QVBoxLayout(page)
+        padding = self.theme["layout"]["windowPadding"]
+        layout.setContentsMargins(padding, padding, padding, padding)
+        layout.setSpacing(14)
+
+        heading_row = QHBoxLayout()
+        heading_text = QVBoxLayout()
+        heading_text.setSpacing(2)
+        self.page_title = QLabel("All Apps", page)
+        self.page_title.setObjectName("PageTitle")
+        self.page_subtitle = QLabel("5 apps total", page)
+        self.page_subtitle.setObjectName("PageSubtitle")
+        heading_text.addWidget(self.page_title)
+        heading_text.addWidget(self.page_subtitle)
+        heading_row.addLayout(heading_text)
+        heading_row.addStretch(1)
+
+        self.filter_buttons: dict[str, QPushButton] = {}
+        for key, label in (
+            ("all", "All"),
+            ("installed", "Installed"),
+            ("updates", "Updates"),
+            ("categories", "Categories"),
+        ):
+            button = QPushButton(label, page)
+            button.setObjectName("FilterButton")
+            button.setCheckable(True)
+            button.setProperty("active", key == "all")
+            button.clicked.connect(
+                lambda _checked=False, value=key: self._set_filter(value)
+            )
+            self.filter_buttons[key] = button
+            heading_row.addWidget(button)
+        layout.addLayout(heading_row)
+
+        scroll = QScrollArea(page)
+        scroll.setObjectName("AppsScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        rows = QWidget(scroll)
+        self.apps_layout = QVBoxLayout(rows)
+        self.apps_layout.setContentsMargins(0, 0, 0, 0)
+        self.apps_layout.setSpacing(10)
+        self.apps_layout.addStretch(1)
+        scroll.setWidget(rows)
+        layout.addWidget(scroll, 1)
+        return page
+
+    def _create_updates_page(self) -> QWidget:
+        page = QWidget()
+        page.setObjectName("MainCanvas")
+        layout = QVBoxLayout(page)
+        padding = self.theme["layout"]["windowPadding"]
+        layout.setContentsMargins(padding, padding, padding, padding)
+        layout.setSpacing(12)
+
+        title = QLabel("Updates", page)
+        title.setObjectName("PageTitle")
+        subtitle = QLabel(
+            "Check each installed app for a verified AVDeck update.",
+            page,
+        )
+        subtitle.setObjectName("PageSubtitle")
+        self.updates_empty = QLabel(
+            "No app updates have been checked yet.",
+            page,
+        )
+        self.updates_empty.setObjectName("EmptyState")
+        self.updates_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+        layout.addWidget(self.updates_empty, 1)
+        return page
+
+    def _create_app_card(
+        self, catalog_app: dict[str, Any], installed: Any | None
+    ) -> QFrame:
+        app_id = catalog_app["appId"]
+        card = QFrame()
+        card.setObjectName("AppCard")
+        card.setMinimumHeight(self.theme["layout"]["appRowHeight"])
+        card.setMaximumHeight(self.theme["layout"]["appRowHeight"])
+        row = QHBoxLayout(card)
+        row.setContentsMargins(16, 12, 16, 12)
+        row.setSpacing(16)
+
+        identity = QHBoxLayout()
+        identity.setSpacing(12)
+        icon = QLabel(card)
+        icon.setObjectName("AppIcon")
+        icon.setFixedSize(
+            self.theme["layout"]["appIconSize"],
+            self.theme["layout"]["appIconSize"],
+        )
+        icon_path = self.assets_path / catalog_app["icon"]
+        if icon_path.exists():
+            icon.setPixmap(
+                QIcon(str(icon_path)).pixmap(
+                    self.theme["layout"]["appIconSize"],
+                    self.theme["layout"]["appIconSize"],
                 )
             )
-            card_layout.addWidget(update_button)
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-            uninstall_button = QPushButton("Uninstall", card)
-            uninstall_button.setObjectName("UninstallButton")
-            uninstall_button.clicked.connect(
-                lambda _checked=False, app_id=app.appId: self.request_uninstall(
-                    app_id
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        name = QLabel(catalog_app["name"], card)
+        name.setObjectName("AppName")
+        subtitle = QLabel(catalog_app["subtitle"], card)
+        subtitle.setObjectName("AppSubtitle")
+        names.addWidget(name)
+        names.addWidget(subtitle)
+        identity.addWidget(icon)
+        identity.addLayout(names)
+        identity_widget = QWidget(card)
+        identity_widget.setLayout(identity)
+        identity_widget.setFixedWidth(230)
+        row.addWidget(identity_widget)
+
+        version = installed.version if installed is not None else "—"
+        metadata = QLabel(
+            f"v{version}  •  {catalog_app['category']}",
+            card,
+        )
+        metadata.setObjectName("AppMetadata")
+        row.addWidget(metadata, 1)
+
+        controls: dict[str, Any] = {}
+        if installed is None:
+            install = QPushButton("Install", card)
+            install.setObjectName("OutlineButton")
+            install.clicked.connect(self.request_install)
+            row.addWidget(install)
+        else:
+            update_version = self._update_available.get(app_id)
+            if update_version:
+                badge = QLabel("Update Available", card)
+                badge.setObjectName("UpdateBadge")
+                update = QPushButton("Update", card)
+                update.setObjectName("PrimaryButton")
+                update.clicked.connect(
+                    lambda _checked=False, value=app_id: self.request_update(
+                        value
+                    )
+                )
+                controls["update"] = update
+                row.addWidget(badge)
+                row.addWidget(update)
+            else:
+                badge = QLabel("Installed", card)
+                badge.setObjectName("InstalledBadge")
+                row.addWidget(badge)
+                open_button = QPushButton("Open", card)
+                open_button.setObjectName("SecondaryButton")
+                open_button.clicked.connect(
+                    lambda _checked=False, value=app_id: self.request_launch(
+                        value
+                    )
+                )
+                controls["open"] = open_button
+                row.addWidget(open_button)
+
+            overflow = QToolButton(card)
+            overflow.setObjectName("OverflowButton")
+            overflow.setText("•••")
+            overflow.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            menu = QMenu(overflow)
+            if update_version:
+                open_action = QAction("Open", overflow)
+                open_action.triggered.connect(
+                    lambda _checked=False, value=app_id: self.request_launch(
+                        value
+                    )
+                )
+                menu.addAction(open_action)
+                controls["open_action"] = open_action
+            check_action = QAction("Check for updates", overflow)
+            check_action.triggered.connect(
+                lambda _checked=False, value=app_id: self.request_update(
+                    value
                 )
             )
-            card_layout.addWidget(uninstall_button)
+            controls["check_action"] = check_action
+            menu.addAction(check_action)
+            if self._is_avdeck_managed(installed):
+                uninstall_action = QAction("Uninstall", overflow)
+                uninstall_action.triggered.connect(
+                    lambda _checked=False, value=app_id: self.request_uninstall(
+                        value
+                    )
+                )
+                controls["uninstall_action"] = uninstall_action
+                menu.addAction(uninstall_action)
+            overflow.setMenu(menu)
+            row.addWidget(overflow)
 
-        if icon.exists():
-            card.setProperty("iconPath", str(icon))
-
-        self._app_card_controls[app.appId] = (
-            open_button,
-            update_button,
-            uninstall_button,
-        )
-        self._sync_app_card_controls(app.appId)
+        self._app_card_controls[app_id] = controls
+        self._sync_app_card_controls(app_id)
         return card
 
     def _is_avdeck_managed(self, app: Any) -> bool:
@@ -214,48 +420,133 @@ class MainWindow(QMainWindow):
             app_root = Path(self.resolver.get_path("apps")) / app_root
         return (app_root / ".avdeck-install.json").is_file()
 
-    def refresh_apps(self) -> None:
-        """Rebuild app cards after an install or uninstall."""
+    def refresh_apps(self, *_args: Any) -> None:
+        """Rebuild the five-row catalog from current registry state."""
         self._app_card_controls.clear()
-        while self.apps_layout.count():
+        while self.apps_layout.count() > 1:
             item = self.apps_layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
 
-        apps = self.runtime.app_manager.get_installed_apps()
-        if apps:
-            columns = self.theme["layout"]["appCardColumns"]
-            for index, app in enumerate(apps):
-                self.apps_layout.addWidget(
-                    self._create_app_card(app, self.assets_path),
-                    index // columns,
-                    index % columns,
+        installed = {
+            app.appId: app
+            for app in self.runtime.app_manager.get_installed_apps()
+        }
+        catalog = [dict(item) for item in self.catalog]
+        catalog_ids = {item["appId"] for item in catalog}
+        for app in installed.values():
+            if app.appId not in catalog_ids:
+                catalog.append(
+                    {
+                        "appId": app.appId,
+                        "name": app.name,
+                        "subtitle": "AVDeck App",
+                        "category": "Tools",
+                        "icon": f"{app.name}-ico.ico",
+                    }
                 )
-        else:
-            empty = QLabel("No apps installed")
+
+        search = self.search_input.text().strip().casefold()
+        visible = []
+        for item in catalog:
+            app_id = item["appId"]
+            if self._active_filter == "installed" and app_id not in installed:
+                continue
+            if self._active_filter == "updates" and app_id not in self._update_available:
+                continue
+            haystack = " ".join(
+                (
+                    item["name"],
+                    item["subtitle"],
+                    item["category"],
+                    app_id,
+                )
+            ).casefold()
+            if search and search not in haystack:
+                continue
+            visible.append(item)
+
+        if self._active_filter == "categories":
+            visible.sort(key=lambda item: (item["category"], item["name"]))
+
+        for index, item in enumerate(visible):
+            self.apps_layout.insertWidget(
+                index,
+                self._create_app_card(item, installed.get(item["appId"])),
+            )
+
+        if not visible:
+            empty = QLabel("No matching apps", self.apps_page)
             empty.setObjectName("EmptyState")
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            empty.setText(
-                "AVDeck is ready.\nApps can be installed from the Hub."
-            )
-            self.apps_layout.addWidget(empty, 0, 0)
+            self.apps_layout.insertWidget(0, empty)
 
-        self.status_label.setText(f"{len(apps)} app(s) installed")
+        self.page_subtitle.setText(
+            f"{len(catalog)} apps total • {len(installed)} installed"
+        )
+        self.filter_buttons["updates"].setText(
+            f"Updates ({len(self._update_available)})"
+        )
+        self._refresh_update_badges()
+
+    def _set_filter(self, filter_name: str) -> None:
+        self._active_filter = filter_name
+        for key, button in self.filter_buttons.items():
+            active = key == filter_name
+            button.setProperty("active", active)
+            button.setChecked(active)
+            button.style().unpolish(button)
+            button.style().polish(button)
+        self.refresh_apps()
+
+    def _navigate(self, page: str) -> None:
+        if page == "apps":
+            self.pages.setCurrentWidget(self.apps_page)
+            self.apps_nav.setChecked(True)
+            self.updates_nav.setChecked(False)
+            self._set_nav_active(self.apps_nav, True)
+            self._set_nav_active(self.updates_nav, False)
+        elif page == "updates":
+            self.pages.setCurrentWidget(self.updates_page)
+            self.apps_nav.setChecked(False)
+            self.updates_nav.setChecked(True)
+            self._set_nav_active(self.apps_nav, False)
+            self._set_nav_active(self.updates_nav, True)
+            self._refresh_update_badges()
+
+    @staticmethod
+    def _set_nav_active(button: QPushButton, active: bool) -> None:
+        button.setProperty("active", active)
+        button.style().unpolish(button)
+        button.style().polish(button)
+
+    def _refresh_update_badges(self) -> None:
+        count = len(self._update_available)
+        self.updates_badge.setText(str(count))
+        self.updates_badge.setVisible(count > 0)
+        if count:
+            self.updates_empty.setText(
+                f"{count} app update(s) are available. "
+                "Return to Apps to review or install them."
+            )
+        else:
+            self.updates_empty.setText(
+                "No app updates are currently known. "
+                "Open an installed app's menu to check."
+            )
 
     def request_launch(self, app_id: str) -> bool:
-        """Launch an installed app from its card."""
+        """Launch an independent app from its catalog row."""
         app = self.runtime.app_manager.get_app(app_id)
         if app is None:
             QMessageBox.warning(
                 self, "Launch failed", f"App {app_id} is not installed."
             )
             return False
-
         if self.runtime.app_manager.is_app_running(app_id):
             self._sync_app_card_controls(app_id)
             return False
-
         if not self.runtime.app_manager.launch_app(app_id):
             QMessageBox.warning(
                 self,
@@ -266,18 +557,16 @@ class MainWindow(QMainWindow):
                 ),
             )
             return False
-
         self._sync_app_card_controls(app_id)
         return True
 
     def open_settings(self) -> None:
-        """Open Hub-only settings without entering an app workspace."""
         try:
-            from .components.settings_panel import SettingsPanel
             from ..core.config_manager import get_config_manager
+            from .components.settings_panel import SettingsPanel
         except ImportError:
-            from src.ui.components.settings_panel import SettingsPanel
             from src.core.config_manager import get_config_manager
+            from src.ui.components.settings_panel import SettingsPanel
 
         dialog = SettingsPanel(
             self,
@@ -296,22 +585,24 @@ class MainWindow(QMainWindow):
             hub_config["ui"]["windowWidth"],
             hub_config["ui"]["windowHeight"],
         )
-        self._apply_theme(theme["colors"])
+        self._apply_theme()
         self.refresh_apps()
 
     def _sync_app_card_controls(self, app_id: str) -> None:
-        controls = self._app_card_controls.get(app_id)
-        if controls is None:
+        controls = self._app_card_controls.get(app_id, {})
+        if not controls:
             return
-
-        open_button, update_button, uninstall_button = controls
         running = self.runtime.app_manager.is_app_running(app_id)
-        open_button.setText("Running" if running else "Open")
-        open_button.setEnabled(not running)
-        if update_button is not None:
-            update_button.setEnabled(not running)
-        if uninstall_button is not None:
-            uninstall_button.setEnabled(not running)
+        open_button = controls.get("open")
+        if open_button is not None:
+            open_button.setText("Running" if running else "Open")
+            open_button.setEnabled(not running)
+        if controls.get("update") is not None:
+            controls["update"].setEnabled(not running)
+        if controls.get("check_action") is not None:
+            controls["check_action"].setEnabled(not running)
+        if controls.get("uninstall_action") is not None:
+            controls["uninstall_action"].setEnabled(not running)
 
     def _refresh_runtime_status(self) -> None:
         self.runtime.app_manager.refresh_process_states()
@@ -319,7 +610,6 @@ class MainWindow(QMainWindow):
             self._sync_app_card_controls(app_id)
 
     def request_install(self) -> None:
-        """Ask for an AVDeck package and install it."""
         package_path, _ = QFileDialog.getOpenFileName(
             self,
             "Install an AVDeck app",
@@ -330,13 +620,11 @@ class MainWindow(QMainWindow):
             self.install_package(package_path)
 
     def install_package(self, package_path: str) -> bool:
-        """Install a selected package and report the result."""
         try:
             app = self.runtime.app_manager.install_app(package_path)
         except (self._app_package_error, OSError, ValueError) as exc:
             QMessageBox.warning(self, "Installation failed", str(exc))
             return False
-
         self.refresh_apps()
         QMessageBox.information(
             self,
@@ -346,7 +634,6 @@ class MainWindow(QMainWindow):
         return True
 
     def request_uninstall(self, app_id: str) -> bool:
-        """Confirm and uninstall an AVDeck-managed app."""
         response = QMessageBox.question(
             self,
             "Uninstall app",
@@ -359,13 +646,12 @@ class MainWindow(QMainWindow):
         )
         if response != QMessageBox.StandardButton.Yes:
             return False
-
         try:
             self.runtime.app_manager.uninstall_app(app_id)
         except (self._app_uninstall_error, OSError, ValueError) as exc:
             QMessageBox.warning(self, "Uninstall failed", str(exc))
             return False
-
+        self._update_available.pop(app_id, None)
         self.refresh_apps()
         QMessageBox.information(
             self,
@@ -375,7 +661,6 @@ class MainWindow(QMainWindow):
         return True
 
     def request_update(self, app_id: str) -> bool:
-        """Check, confirm, download, and apply one app update."""
         app = self.runtime.app_manager.get_app(app_id)
         if app is None:
             QMessageBox.warning(
@@ -396,18 +681,20 @@ class MainWindow(QMainWindow):
                     ),
                 )
                 return False
-
-            available_version = self._version_tuple(
-                available.latest_version
-            )
-            installed_version = self._version_tuple(app.version)
-            if available_version <= installed_version:
+            if self._version_tuple(available.latest_version) <= self._version_tuple(
+                app.version
+            ):
+                self._update_available.pop(app_id, None)
+                self.refresh_apps()
                 QMessageBox.information(
                     self,
                     "No update available",
                     f"{app.name} is already at version {app.version}.",
                 )
                 return False
+
+            self._update_available[app_id] = available.latest_version
+            self.refresh_apps()
 
             if available.minimum_hub_version:
                 hub_version = self._version_tuple(
@@ -437,7 +724,6 @@ class MainWindow(QMainWindow):
                     "The update source became unavailable"
                 )
             package_path = downloaded.package_path
-
             if (
                 downloaded.manifest.latest_version
                 != available.latest_version
@@ -446,7 +732,6 @@ class MainWindow(QMainWindow):
                 )
             ):
                 return False
-
             updated = self.runtime.app_manager.update_app(
                 app_id, package_path
             )
@@ -463,6 +748,7 @@ class MainWindow(QMainWindow):
             if package_path is not None:
                 package_path.unlink(missing_ok=True)
 
+        self._update_available.pop(app_id, None)
         self.refresh_apps()
         QMessageBox.information(
             self,
@@ -492,28 +778,52 @@ class MainWindow(QMainWindow):
             raise ValueError(f"Invalid semantic version: {version!r}")
         return tuple(int(part) for part in parts)
 
-    def _build_menu(self) -> None:
-        menu_bar = self.menuBar()
+    def _toggle_maximized(self) -> None:
+        if self.isMaximized():
+            self.showNormal()
+        else:
+            self.showMaximized()
 
-        app_menu = menu_bar.addMenu("App")
-        install_action = QAction("Install App", self)
-        install_action.triggered.connect(self.request_install)
-        app_menu.addAction(install_action)
+    def eventFilter(self, watched: Any, event: QEvent) -> bool:
+        if watched is self.title_bar:
+            if event.type() == QEvent.Type.MouseButtonDblClick:
+                self._toggle_maximized()
+                return True
+            if event.type() == QEvent.Type.MouseButtonPress:
+                mouse = event
+                if isinstance(mouse, QMouseEvent) and (
+                    mouse.button() == Qt.MouseButton.LeftButton
+                ):
+                    self._drag_offset = (
+                        mouse.globalPosition().toPoint()
+                        - self.frameGeometry().topLeft()
+                    )
+                    return True
+            elif event.type() == QEvent.Type.MouseMove:
+                mouse = event
+                if (
+                    self._drag_offset is not None
+                    and not self.isMaximized()
+                    and isinstance(mouse, QMouseEvent)
+                ):
+                    self.move(
+                        mouse.globalPosition().toPoint() - self._drag_offset
+                    )
+                    return True
+            elif event.type() == QEvent.Type.MouseButtonRelease:
+                self._drag_offset = None
+        return super().eventFilter(watched, event)
 
-        settings_menu = menu_bar.addMenu("Settings")
-        hub_settings_action = QAction("Hub Settings", self)
-        hub_settings_action.triggered.connect(self.open_settings)
-        settings_menu.addAction(hub_settings_action)
-
-        help_menu = menu_bar.addMenu("Help")
-        guidance_action = QAction("App Guidance", self)
-        guidance_action.setEnabled(False)
-        help_menu.addAction(guidance_action)
-
-    def _apply_theme(self, colors: dict[str, str]) -> None:
+    def _apply_theme(self) -> None:
+        colors = self.theme["colors"]
+        layout = self.theme["layout"]
         font_family = self.theme["typography"]["fontFamily"]
         font_size = self.theme["typography"]["fontSize"]["default"]
-
+        radius = layout["radius"]["large"]
+        accent_end = colors.get("accentEnd", colors["accent"])
+        self.title_bar.setFixedHeight(layout["topBarHeight"])
+        self.sidebar.setFixedWidth(layout["sidebarWidth"])
+        self.search_input.setFixedWidth(layout["searchWidth"])
         self.setStyleSheet(
             f"""
             QMainWindow {{
@@ -522,54 +832,232 @@ class MainWindow(QMainWindow):
                 font-family: "{font_family}";
                 font-size: {font_size}pt;
             }}
-            #BrandHeader {{
+            #WindowShell {{
+                background: {colors["background"]};
+                border: 1px solid {colors["border"]};
+                border-radius: {radius}px;
+            }}
+            #TitleBar {{
+                background: {colors["background"]};
+                border-bottom: 1px solid {colors["border"]};
+            }}
+            #HubName {{
+                color: {colors["text"]};
+                font-size: 15px;
+                font-weight: 700;
+            }}
+            #SearchInput {{
+                background: #14141A;
+                color: {colors["text"]};
+                border: 1px solid {colors["border"]};
+                border-radius: 10px;
+                padding: 7px 12px;
+                selection-background-color: {colors["accent"]};
+            }}
+            #SearchInput:focus {{
+                border-color: {colors["accent"]};
+            }}
+            #TitleAction, #WindowButton, #CloseButton {{
+                color: {colors["textSecondary"]};
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                min-width: 30px;
+                min-height: 30px;
+                font-size: 14px;
+            }}
+            #TitleAction:hover, #WindowButton:hover {{
+                color: {colors["text"]};
+                background: {colors["primary"]};
+            }}
+            #CloseButton:hover {{
+                color: white;
+                background: {colors["error"]};
+            }}
+            #UpdatesBadge {{
+                color: white;
+                background: qlineargradient(
+                    x1:0, y1:0, x2:1, y2:0,
+                    stop:0 {colors["accent"]},
+                    stop:1 {accent_end}
+                );
+                border-radius: 9px;
+                min-width: 18px;
+                min-height: 18px;
+                font-size: 10px;
+                font-weight: 700;
+            }}
+            #Sidebar {{
+                background: {colors["background"]};
+                border-right: 1px solid {colors["border"]};
+            }}
+            #NavButton, #SettingsNav {{
+                color: {colors["textSecondary"]};
+                background: transparent;
+                border: none;
+                border-left: 3px solid transparent;
+                border-radius: 8px;
+                padding: 11px 12px;
+                text-align: left;
+                font-size: 13px;
+                font-weight: 500;
+            }}
+            #NavButton:hover, #SettingsNav:hover {{
+                color: {colors["text"]};
+                background: #191920;
+            }}
+            #NavButton[active="true"], #SettingsNav[active="true"] {{
+                color: {colors["text"]};
+                background: #1D1D27;
+                border-left: 3px solid {colors["accent"]};
+            }}
+            #MainCanvas {{
+                background: {colors["secondary"]};
+            }}
+            #PageTitle {{
+                color: {colors["text"]};
+                font-size: 23px;
+                font-weight: 700;
+            }}
+            #PageSubtitle, #AppSubtitle, #AppMetadata {{
+                color: {colors["textSecondary"]};
+            }}
+            #PageSubtitle {{
+                font-size: 12px;
+            }}
+            #FilterButton {{
+                color: {colors["textSecondary"]};
+                background: transparent;
+                border: none;
+                border-radius: 7px;
+                padding: 7px 10px;
+            }}
+            #FilterButton:hover {{
+                color: {colors["text"]};
+                background: {colors["primary"]};
+            }}
+            #FilterButton[active="true"] {{
+                color: {colors["accent"]};
+                background: #1D2930;
+            }}
+            #AppsScroll {{
+                background: transparent;
+                border: none;
+            }}
+            #AppsScroll > QWidget > QWidget {{
+                background: transparent;
+            }}
+            #AppCard {{
                 background: {colors["primary"]};
                 border: 1px solid {colors["border"]};
                 border-radius: 10px;
-                padding: 12px;
             }}
-            #BrandTitle {{
-                color: {colors["text"]};
-                font-size: 22pt;
-                font-weight: 600;
+            #AppCard:hover {{
+                border-color: #3A3A49;
             }}
-            #AppsScroll {{
-                border: none;
-                background: {colors["background"]};
-            }}
-            #AppCard {{
-                background: {colors["secondary"]};
+            #AppIcon {{
+                background: #17171E;
                 border: 1px solid {colors["border"]};
-                border-radius: 10px;
+                border-radius: 9px;
             }}
             #AppName {{
                 color: {colors["text"]};
-                font-size: 12pt;
+                font-size: 15px;
+                font-weight: 700;
+            }}
+            #AppSubtitle, #AppMetadata {{
+                font-size: 12px;
+            }}
+            #InstalledBadge, #UpdateBadge {{
+                border-radius: 8px;
+                padding: 4px 9px;
+                font-size: 11px;
+                font-weight: 500;
+            }}
+            #InstalledBadge {{
+                color: #86E7C4;
+                background: rgba(16, 185, 129, 0.15);
+                border: 1px solid rgba(16, 185, 129, 0.25);
+            }}
+            #UpdateBadge {{
+                color: {colors["accent"]};
+                background: rgba(168, 85, 247, 0.12);
+                border: 1px solid {accent_end};
+            }}
+            #OutlineButton, #SecondaryButton, #PrimaryButton, #OverflowButton {{
+                border-radius: 8px;
+                min-height: 32px;
+                padding: 0 14px;
+                font-size: 12px;
                 font-weight: 600;
             }}
-            #UninstallButton {{
-                color: {colors["text"]};
-                background: {colors["primary"]};
-                border: 1px solid {colors["border"]};
-                border-radius: 6px;
-                padding: 6px;
-            }}
-            #OpenButton {{
-                color: {colors["text"]};
-                background: {colors["primary"]};
-                border: 1px solid {colors["border"]};
-                border-radius: 6px;
-                padding: 6px;
-            }}
-            #UpdateButton {{
-                color: {colors["text"]};
-                background: {colors["accent"]};
-                border: 1px solid {colors["accent"]};
-                border-radius: 6px;
-                padding: 6px;
-            }}
-            #EmptyState, #StatusBar {{
+            #OutlineButton {{
                 color: {colors["textSecondary"]};
+                background: transparent;
+                border: 1px solid #4B4B5B;
+            }}
+            #OutlineButton:hover {{
+                color: {colors["text"]};
+                border-color: {colors["accent"]};
+            }}
+            #SecondaryButton {{
+                color: {colors["text"]};
+                background: #292932;
+                border: 1px solid #343440;
+            }}
+            #SecondaryButton:hover {{
+                background: #32323D;
+            }}
+            #PrimaryButton {{
+                color: white;
+                background: qlineargradient(
+                    x1:0, y1:0, x2:1, y2:0,
+                    stop:0 {colors["accent"]},
+                    stop:1 {accent_end}
+                );
+                border: none;
+            }}
+            #OverflowButton {{
+                color: {colors["textSecondary"]};
+                background: transparent;
+                border: none;
+                min-width: 32px;
+                padding: 0;
+                font-size: 13px;
+            }}
+            #OverflowButton:hover {{
+                color: {colors["text"]};
+                background: #292932;
+            }}
+            QToolTip {{
+                color: {colors["text"]};
+                background: {colors["primary"]};
+                border: 1px solid {colors["border"]};
+            }}
+            QScrollBar:vertical {{
+                width: 8px;
+                background: transparent;
+            }}
+            QScrollBar::handle:vertical {{
+                background: #34343F;
+                border-radius: 4px;
+            }}
+            #EmptyState {{
+                color: {colors["textSecondary"]};
+                font-size: 13px;
+            }}
+            QMenu {{
+                color: {colors["text"]};
+                background: {colors["primary"]};
+                border: 1px solid {colors["border"]};
+                padding: 5px;
+            }}
+            QMenu::item {{
+                padding: 7px 18px;
+                border-radius: 5px;
+            }}
+            QMenu::item:selected {{
+                background: #2A2A36;
             }}
             """
         )

@@ -2,16 +2,17 @@
   "version": "1.0.0",
   "name": "dark_default",
   "colors": {
-    "primary": "#1E1E1E",
-    "secondary": "#2D2D2D",
-    "accent": "#0078D4",
-    "text": "#FFFFFF",
-    "textSecondary": "#B0B0B0",
-    "success": "#107C10",
+    "primary": "#1D1D24",
+    "secondary": "#16161B",
+    "accent": "#22D3EE",
+    "accentEnd": "#A855F7",
+    "text": "#F5F5F7",
+    "textSecondary": "#9CA3AF",
+    "success": "#10B981",
     "warning": "#FFB900",
-    "error": "#E81123",
-    "background": "#0E0E0E",
-    "border": "#3E3E3E"
+    "error": "#EF4444",
+    "background": "#121216",
+    "border": "#2A2A35"
   },
   "typography": {
     "fontFamily": "Segoe UI",
@@ -30,9 +31,14 @@
     }
   },
   "layout": {
-    "appCardLayout": "grid",
-    "appCardColumns": 3,
-    "sidebarWidth": 250,
+    "appCardLayout": "list",
+    "appCardColumns": 1,
+    "sidebarWidth": 200,
+    "topBarHeight": 48,
+    "windowPadding": 24,
+    "appRowHeight": 84,
+    "appIconSize": 40,
+    "searchWidth": 320,
     "spacing": {
       "xs": 4,
       "sm": 8,

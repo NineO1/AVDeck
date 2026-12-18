@@ -1,0 +1,40 @@
+{
+  "version": "1.0.0",
+  "apps": [
+    {
+      "appId": "captiona",
+      "name": "Captiona",
+      "subtitle": "Subtitle & Translator",
+      "category": "Audio-to-Text",
+      "icon": "Captiona-ico.ico"
+    },
+    {
+      "appId": "transcod",
+      "name": "Transcod",
+      "subtitle": "Media Converter",
+      "category": "Video & Audio",
+      "icon": "Transcod-ico.ico"
+    },
+    {
+      "appId": "isola",
+      "name": "Isola",
+      "subtitle": "Voice Extractor",
+      "category": "Audio",
+      "icon": "Isola-ico.ico"
+    },
+    {
+      "appId": "siphon",
+      "name": "Siphon",
+      "subtitle": "Media Downloader",
+      "category": "Web Capture",
+      "icon": "Siphon-ico.ico"
+    },
+    {
+      "appId": "midia",
+      "name": "MIDIA",
+      "subtitle": "MIDI Creator",
+      "category": "Audio to MIDI",
+      "icon": "MIDIA-ico.ico"
+    }
+  ]
+}

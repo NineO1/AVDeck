@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HUB_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HUB_ROOT))
 
-from PyQt6.QtWidgets import QApplication, QLabel, QMessageBox
+from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox
 
 from src.core.app_manager import get_app_manager
 from src.core.config_manager import get_config_manager
@@ -40,29 +40,27 @@ class MainWindowTests(unittest.TestCase):
 
     def test_uses_configured_title_and_dimensions(self) -> None:
         self.assertEqual(self.window.windowTitle(), "AVDeck")
-        self.assertEqual(self.window.width(), 1200)
-        self.assertEqual(self.window.height(), 800)
+        self.assertEqual(self.window.width(), 1060)
+        self.assertEqual(self.window.height(), 660)
+        self.assertEqual(self.window.minimumWidth(), 900)
+        self.assertEqual(self.window.minimumHeight(), 600)
         self.assertFalse(self.window.windowIcon().isNull())
 
-    def test_empty_state_and_placeholder_menus_are_present(self) -> None:
-        labels = self.window.findChildren(QLabel)
-        empty_state = [
-            label for label in labels if label.objectName() == "EmptyState"
+    def test_reference_shell_and_five_app_catalog_are_present(self) -> None:
+        cards = [
+            widget
+            for widget in self.window.findChildren(QFrame)
+            if widget.objectName() == "AppCard"
         ]
 
-        self.assertTrue(empty_state)
-        self.assertEqual(len(self.window.menuBar().actions()), 3)
-        for menu_action in self.window.menuBar().actions():
-            self.assertTrue(menu_action.menu().actions())
-
-        self.assertTrue(
-            self.window.menuBar().actions()[0].menu().actions()[0].isEnabled()
-        )
-        self.assertTrue(
-            self.window.menuBar().actions()[1].menu().actions()[0].isEnabled()
-        )
-        self.assertFalse(
-            self.window.menuBar().actions()[2].menu().actions()[0].isEnabled()
+        self.assertEqual(len(cards), 5)
+        self.assertEqual(self.window.sidebar.width(), 200)
+        self.assertEqual(self.window.title_bar.height(), 48)
+        self.assertEqual(self.window.search_input.width(), 320)
+        self.assertTrue(self.window.apps_nav.isChecked())
+        self.assertEqual(
+            self.window.page_title.text(),
+            "All Apps",
         )
 
     @patch("src.ui.main_window.QMessageBox.information")
@@ -138,7 +136,7 @@ class MainWindowTests(unittest.TestCase):
 
         self.assertTrue(result)
         update.assert_called_once_with("captiona", package_path)
-        refresh.assert_called_once()
+        self.assertGreaterEqual(refresh.call_count, 2)
         question.assert_called_once()
         information.assert_called_once()
         self.assertFalse(package_path.exists())

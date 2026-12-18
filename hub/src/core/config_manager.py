@@ -62,6 +62,7 @@ class ConfigManager:
             'hub': 'hub_schema.json',
             'theme': 'theme_schema.json',
             'updates': 'updates_schema.json',
+            'catalog': 'app_catalog_schema.json',
             'app': 'app_schema.json'
         }
 
@@ -95,6 +96,8 @@ class ConfigManager:
             return config_dir / 'theme.json'
         elif config_name == 'updates':
             return config_dir / 'updates.json'
+        elif config_name == 'catalog':
+            return config_dir / 'app_catalog.json'
         elif config_name.startswith('app:'):
             app_id = config_name.split(':', 1)[1]
             return Path(self._resolver.get_path('apps')) / app_id / 'config.json'
@@ -232,7 +235,7 @@ class ConfigManager:
             'hub': {
                 'version': '1.0.0',
                 'hub': {'name': 'AVDeck', 'theme': 'dark', 'language': 'en', 'performanceMode': 'balanced'},
-                'ui': {'windowWidth': 1200, 'windowHeight': 800, 'appCardSize': 'medium', 'showConsole': False},
+                'ui': {'windowWidth': 1060, 'windowHeight': 660, 'appCardSize': 'medium', 'showConsole': False},
                 'paths': {'projectsDir': 'shared/data/projects', 'cacheDir': 'shared/data/cache', 'exportsDir': 'shared/data/exports', 'logsDir': 'shared/data/logs'},
                 'performance': {'maxConcurrentApps': 2, 'cacheCleanupIntervalHours': 24, 'logRetentionDays': 30},
                 'integration': {'handoff': {'host': '127.0.0.1', 'port': 43000, 'timeoutSeconds': 5}},
@@ -253,6 +256,10 @@ class ConfigManager:
                     'maxPackageBytes': 512 * 1024 * 1024
                 },
                 'apps': {}
+            },
+            'catalog': {
+                'version': '1.0.0',
+                'apps': []
             }
         }
 
@@ -261,7 +268,7 @@ class ConfigManager:
     @staticmethod
     def _get_schema_name(config_name: str) -> str:
         """Return the schema associated with a configuration name."""
-        if config_name in ("hub", "theme", "updates"):
+        if config_name in ("hub", "theme", "updates", "catalog"):
             return config_name
         if config_name == "app" or config_name.startswith("app:"):
             return "app"

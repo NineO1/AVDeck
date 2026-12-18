@@ -63,6 +63,11 @@
         "appCardLayout",
         "appCardColumns",
         "sidebarWidth",
+        "topBarHeight",
+        "windowPadding",
+        "appRowHeight",
+        "appIconSize",
+        "searchWidth",
         "spacing",
         "radius"
       ],
@@ -78,6 +83,30 @@
         "sidebarWidth": {
           "type": "integer",
           "minimum": 100
+        },
+        "topBarHeight": {
+          "type": "integer",
+          "minimum": 40
+        },
+        "windowPadding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "appRowHeight": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 128
+        },
+        "appIconSize": {
+          "type": "integer",
+          "minimum": 24,
+          "maximum": 96
+        },
+        "searchWidth": {
+          "type": "integer",
+          "minimum": 160,
+          "maximum": 640
         },
         "spacing": {
           "type": "object",
