@@ -1,0 +1,23 @@
+{
+  "formatVersion": 1,
+  "appId": "sample-app",
+  "name": "Sample App",
+  "version": "1.0.0",
+  "description": "Describe this AVDeck app.",
+  "entryPoint": "src/main.py",
+  "configFile": "config.json",
+  "files": [
+    {
+      "path": "src/main.py",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "path": "config.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "assets": {
+    "logo": null,
+    "icon": null
+  }
+}

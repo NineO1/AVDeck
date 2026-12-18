@@ -1,0 +1,14 @@
+﻿# AVDeck Hub Dependencies
+
+# GUI Framework
+PyQt6==6.6.1
+
+# JSON Schema Validation
+jsonschema==4.20.0
+
+# Logging and utilities (included in Python stdlib, but listed for reference)
+# logging, logging.handlers, pathlib, json, etc.
+
+# Optional for future features
+# PyYAML==6.0  # For YAML config support
+# requests==2.31.0  # For HTTP requests

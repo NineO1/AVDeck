@@ -1,0 +1,30 @@
+{
+  "version": "1.0.0",
+  "hub": {
+    "name": "AVDeck",
+    "theme": "dark",
+    "language": "en",
+    "performanceMode": "balanced"
+  },
+  "ui": {
+    "windowWidth": 1200,
+    "windowHeight": 800,
+    "appCardSize": "medium",
+    "showConsole": false
+  },
+  "paths": {
+    "projectsDir": "shared/data/projects",
+    "cacheDir": "shared/data/cache",
+    "exportsDir": "shared/data/exports",
+    "logsDir": "shared/data/logs"
+  },
+  "performance": {
+    "maxConcurrentApps": 2,
+    "cacheCleanupIntervalHours": 24,
+    "logRetentionDays": 30
+  },
+  "apps": {
+    "autoUpdate": false,
+    "installDir": "apps"
+  }
+}

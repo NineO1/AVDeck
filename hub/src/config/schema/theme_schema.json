@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AVDeck Theme Configuration Schema",
+  "type": "object",
+  "required": ["version", "name", "colors", "typography", "layout"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "colors": {
+      "type": "object",
+      "required": [
+        "primary",
+        "secondary",
+        "accent",
+        "text",
+        "textSecondary",
+        "background",
+        "border"
+      ],
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^#[0-9A-Fa-f]{6}$"
+      }
+    },
+    "typography": {
+      "type": "object",
+      "required": ["fontFamily", "fontSize"],
+      "properties": {
+        "fontFamily": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fontSize": {
+          "type": "object",
+          "required": ["default", "header", "title"],
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "required": ["appCardLayout", "appCardColumns", "sidebarWidth"],
+      "properties": {
+        "appCardLayout": {
+          "type": "string",
+          "enum": ["grid", "list"]
+        },
+        "appCardColumns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sidebarWidth": {
+          "type": "integer",
+          "minimum": 100
+        }
+      }
+    }
+  }
+}

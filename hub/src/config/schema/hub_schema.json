@@ -1,0 +1,111 @@
+﻿{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AVDeck Hub Configuration Schema",
+  "description": "Validation schema for hub.json",
+  "type": "object",
+  "required": ["version", "hub", "ui", "paths", "performance", "apps"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "description": "Configuration version",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "hub": {
+      "type": "object",
+      "required": ["name", "theme", "language", "performanceMode"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "es", "fr", "de", "it", "pt", "ja", "zh", "ko", "ru"]
+        },
+        "performanceMode": {
+          "type": "string",
+          "enum": ["performance", "balanced", "quality"]
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "required": ["windowWidth", "windowHeight", "appCardSize", "showConsole"],
+      "properties": {
+        "windowWidth": {
+          "type": "integer",
+          "minimum": 800,
+          "maximum": 2560
+        },
+        "windowHeight": {
+          "type": "integer",
+          "minimum": 600,
+          "maximum": 1440
+        },
+        "appCardSize": {
+          "type": "string",
+          "enum": ["small", "medium", "large"]
+        },
+        "showConsole": {
+          "type": "boolean"
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "required": ["projectsDir", "cacheDir", "exportsDir", "logsDir"],
+      "properties": {
+        "projectsDir": {
+          "type": "string"
+        },
+        "cacheDir": {
+          "type": "string"
+        },
+        "exportsDir": {
+          "type": "string"
+        },
+        "logsDir": {
+          "type": "string"
+        }
+      }
+    },
+    "performance": {
+      "type": "object",
+      "required": ["maxConcurrentApps", "cacheCleanupIntervalHours", "logRetentionDays"],
+      "properties": {
+        "maxConcurrentApps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "cacheCleanupIntervalHours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 168
+        },
+        "logRetentionDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        }
+      }
+    },
+    "apps": {
+      "type": "object",
+      "required": ["autoUpdate", "installDir"],
+      "properties": {
+        "autoUpdate": {
+          "type": "boolean"
+        },
+        "installDir": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "version": "1.0.0",
+  "enabled": false,
+  "defaults": {
+    "timeoutSeconds": 30,
+    "maxPackageBytes": 536870912
+  },
+  "apps": {
+    "captiona": {
+      "enabled": false,
+      "provider": "github-releases",
+      "manifestUrl": "https://example.invalid/AVDeck-Apps/captiona/latest.json"
+    },
+    "isola": {
+      "enabled": false,
+      "provider": "github-releases",
+      "manifestUrl": "https://example.invalid/AVDeck-Apps/isola/latest.json"
+    },
+    "transcod": {
+      "enabled": false,
+      "provider": "github-releases",
+      "manifestUrl": "https://example.invalid/AVDeck-Apps/transcod/latest.json"
+    },
+    "siphon": {
+      "enabled": false,
+      "provider": "github-releases",
+      "manifestUrl": "https://example.invalid/AVDeck-Apps/siphon/latest.json"
+    },
+    "midia": {
+      "enabled": false,
+      "provider": "github-releases",
+      "manifestUrl": "https://example.invalid/AVDeck-Apps/midia/latest.json"
+    }
+  }
+}

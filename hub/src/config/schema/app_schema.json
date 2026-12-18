@@ -1,0 +1,80 @@
+﻿{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AVDeck App Configuration Schema",
+  "description": "Validation schema for app config files",
+  "type": "object",
+  "required": ["appId", "version", "name", "installed", "settings", "paths", "capabilities"],
+  "properties": {
+    "appId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "entryPoint": {
+      "type": "string",
+      "minLength": 1
+    },
+    "installed": {
+      "type": "boolean"
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "general": {
+          "type": "object"
+        },
+        "appearance": {
+          "type": "object"
+        },
+        "performance": {
+          "type": "object"
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "required": ["appRoot", "configFile", "dataDir"],
+      "properties": {
+        "appRoot": {
+          "type": "string"
+        },
+        "configFile": {
+          "type": "string"
+        },
+        "dataDir": {
+          "type": "string"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "acceptsFrom": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outputTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

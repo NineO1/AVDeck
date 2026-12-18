@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# AVDeck runtime build output
+build/dist/
+build/temp/
+*.spec
+
+# Runtime user data
+shared/data/cache/
+shared/data/logs/
+shared/data/projects/
+shared/data/exports/
+
+# Locally installed applications and packages
+apps/*
+!apps/.gitkeep
+*.avdapp
+
+# Local tooling
+.vscode/
+.idea/
+*.code-workspace
+
+# Local environment and credentials
+.env
+.env.*
+*.pem
+*.key
+
+# Operating system files
+Thumbs.db
+desktop.ini
+.DS_Store

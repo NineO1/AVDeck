@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AVDeck Update Registry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "enabled", "defaults", "apps"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timeoutSeconds", "maxPackageBytes"],
+      "properties": {
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 300
+        },
+        "maxPackageBytes": {
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 2147483648
+        }
+      }
+    },
+    "apps": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["enabled", "provider", "manifestUrl"],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string",
+            "enum": ["github-releases", "https"]
+          },
+          "manifestUrl": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://"
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 300
+          },
+          "maxPackageBytes": {
+            "type": "integer",
+            "minimum": 1048576,
+            "maximum": 2147483648
+          }
+        }
+      }
+    }
+  }
+}

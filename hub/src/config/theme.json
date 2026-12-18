@@ -1,0 +1,54 @@
+﻿{
+  "version": "1.0.0",
+  "name": "dark_default",
+  "colors": {
+    "primary": "#1E1E1E",
+    "secondary": "#2D2D2D",
+    "accent": "#0078D4",
+    "text": "#FFFFFF",
+    "textSecondary": "#B0B0B0",
+    "success": "#107C10",
+    "warning": "#FFB900",
+    "error": "#E81123",
+    "background": "#0E0E0E",
+    "border": "#3E3E3E"
+  },
+  "typography": {
+    "fontFamily": "Segoe UI",
+    "fontSize": {
+      "default": 10,
+      "small": 9,
+      "header": 14,
+      "title": 18,
+      "large": 24
+    },
+    "fontWeight": {
+      "normal": 400,
+      "medium": 500,
+      "semibold": 600,
+      "bold": 700
+    }
+  },
+  "layout": {
+    "appCardLayout": "grid",
+    "appCardColumns": 3,
+    "sidebarWidth": 250,
+    "spacing": {
+      "xs": 4,
+      "sm": 8,
+      "md": 16,
+      "lg": 24,
+      "xl": 32
+    },
+    "radius": {
+      "small": 4,
+      "medium": 8,
+      "large": 12
+    }
+  },
+  "shadows": {
+    "small": "0 1px 3px rgba(0,0,0,0.3)",
+    "medium": "0 4px 8px rgba(0,0,0,0.4)",
+    "large": "0 8px 16px rgba(0,0,0,0.5)"
+  }
+}

@@ -1,0 +1,99 @@
+# AVDeck
+
+AVDeck is the desktop hub for the AVDeck media-processing application suite:
+
+- **Captiona** — captions, SRT creation, translation, and editing
+- **Isola** — audio stem separation and polishing
+- **Transcod** — audio and video conversion
+- **Siphon** — web media downloading
+- **MIDIA** — MIDI creation and editing
+
+The Hub manages installation, updates, uninstallation, app launching, shared
+appearance and performance preferences, and future file transfer between apps.
+App-specific media controls remain inside each application.
+
+## Current status
+
+AVDeck is under active development. The current foundation includes:
+
+- Portable path discovery for source and packaged Windows builds
+- JSON-based Hub, theme, update-source, and app configuration
+- JSON Schema validation
+- Rotating diagnostics
+- Safe `.avdapp` package validation with SHA-256 checks
+- Transactional app installation and managed uninstallation
+- App package version and install metadata
+- PyQt6 Hub window with Install and Uninstall actions
+- Automated tests for core workflows and package safety
+
+## Requirements
+
+- Windows 10 or later
+- Python 3.10 or later for development
+- `PyQt6`
+- `jsonschema`
+
+## Development setup
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r hub\requirements.txt
+```
+
+Run AVDeck from source:
+
+```powershell
+python hub\src\main.py
+```
+
+Run the test suite:
+
+```powershell
+$env:QT_QPA_PLATFORM='offscreen'
+python -m unittest discover -s hub\tests -p "test_*.py" -v
+```
+
+## Project layout
+
+```text
+AVDeck/
+├── apps/                   # AVDeck-managed installed apps; ignored by Git
+├── build/                  # Packaging and distribution output
+├── docs/                   # Architecture and user documentation
+├── hub/
+│   ├── src/
+│   │   ├── config/         # Hub, theme, update, and validation schemas
+│   │   ├── core/           # App/package/configuration services
+│   │   ├── ui/             # PyQt6 interface
+│   │   └── utils/          # Portable paths and diagnostics
+│   └── tests/
+├── shared/
+│   ├── data/               # Runtime project, cache, export, and log data
+│   ├── resources/          # Branding, icons, fonts, and media assets
+│   └── templates/          # App/package manifest templates
+└── PROJECT_PLAN.md
+```
+
+## Application packages
+
+Apps distributed to AVDeck use `.avdapp` ZIP packages. Every package contains a
+validated `manifest.json`, an app `config.json`, the declared entry point, and
+SHA-256 checksums for all files. AVDeck rejects unsafe paths, undeclared files,
+invalid schemas, missing entry points, and checksum mismatches.
+
+Start from
+[`shared/templates/app_manifest_template.json`](shared/templates/app_manifest_template.json)
+when preparing an app package.
+
+## Updates
+
+The initial update registry supports GitHub Releases and generic HTTPS
+manifests. Update downloading is disabled until trusted release URLs are
+configured. Credentials, signing keys, and environment-specific paths must
+never be committed.
+
+## Distribution goal
+
+The Hub is designed to become a portable Windows `.exe`. Source code does not
+depend on the original developer drive or installation path.
