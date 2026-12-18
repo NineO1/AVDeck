@@ -573,7 +573,8 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(
                 self,
                 "Launch failed",
-                (
+                self.runtime.app_manager.last_launch_error
+                or (
                     f"{app.name} could not be started. See "
                     "shared/data/logs/avdeck.log for details."
                 ),

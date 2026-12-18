@@ -192,7 +192,7 @@ class SettingsPanel(QWidget):
         grid.addWidget(self.performance_mode, 0, 1)
 
         self.max_apps = QSpinBox(card)
-        self.max_apps.setRange(1, 10)
+        self.max_apps.setRange(1, 5)
         self.max_apps.setValue(performance["maxConcurrentApps"])
         grid.addWidget(QLabel("Max Concurrent Apps", card), 0, 2)
         grid.addWidget(self.max_apps, 0, 3)

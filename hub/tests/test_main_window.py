@@ -172,6 +172,40 @@ class MainWindowTests(unittest.TestCase):
         launch.assert_called_once_with("captiona")
         sync.assert_called_once_with("captiona")
 
+    @patch("src.ui.main_window.QMessageBox.warning")
+    def test_launch_limit_message_is_shown(
+        self, warning: Mock
+    ) -> None:
+        app = SimpleNamespace(
+            appId="captiona", name="Captiona", version="1.0.0"
+        )
+        self.window.runtime.app_manager.last_launch_error = (
+            "The configured limit is 2."
+        )
+        with (
+            patch.object(
+                self.window.runtime.app_manager,
+                "get_app",
+                return_value=app,
+            ),
+            patch.object(
+                self.window.runtime.app_manager,
+                "is_app_running",
+                return_value=False,
+            ),
+            patch.object(
+                self.window.runtime.app_manager,
+                "launch_app",
+                return_value=False,
+            ),
+        ):
+            self.assertFalse(self.window.request_launch("captiona"))
+
+        self.assertIn(
+            "configured limit",
+            warning.call_args.args[2],
+        )
+
     def test_settings_action_opens_hub_settings(self) -> None:
         self.window.open_settings()
         self.assertIs(

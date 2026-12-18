@@ -49,7 +49,10 @@ class ConfigManagerStub:
             return {
                 "apps": {
                     "installPaths": self.install_paths,
-                }
+                },
+                "performance": {
+                    "maxConcurrentApps": 5,
+                },
             }
         app_id = config_name.split(":", 1)[1]
         with (self.apps_path / app_id / "config.json").open(
@@ -239,6 +242,59 @@ class AppManagerTests(unittest.TestCase):
                     Path(apps_path.parent) / app.app_root
                 ).resolve(),
                 custom_path.resolve(),
+            )
+
+    def test_launch_is_blocked_at_max_concurrent_apps(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            apps_path = Path(temp_dir) / "apps"
+            apps_path.mkdir()
+            config_manager = ConfigManagerStub(apps_path)
+            config_manager.max_concurrent = 1
+
+            def load_config(config_name: str) -> dict:
+                if config_name == "hub":
+                    return {
+                        "apps": {"installPaths": {}},
+                        "performance": {
+                            "maxConcurrentApps": (
+                                config_manager.max_concurrent
+                            )
+                        },
+                    }
+                return ConfigManagerStub.load_config(
+                    config_manager, config_name
+                )
+
+            config_manager.load_config = load_config
+            with (
+                patch(
+                    "src.core.app_manager.get_resolver",
+                    return_value=ResolverStub(apps_path),
+                ),
+                patch(
+                    "src.core.app_manager.get_config_manager",
+                    return_value=config_manager,
+                ),
+            ):
+                manager = AppManager()
+                manager._running_processes["first"] = Mock(
+                    poll=Mock(return_value=None)
+                )
+                target = Mock()
+                target.name = "Second"
+                target.appId = "second"
+                target.entry_point = "src/main.py"
+                target.app_root = "second"
+                manager._registry.add_app(target)
+
+                self.assertFalse(manager.launch_app("second"))
+
+            self.assertIn(
+                "configured limit is 1",
+                manager.last_launch_error or "",
+            )
+            self.assertNotIn(
+                "second", manager._running_processes
             )
 
     def test_refuses_to_replace_existing_app(self) -> None:

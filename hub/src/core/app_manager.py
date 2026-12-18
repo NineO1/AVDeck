@@ -102,6 +102,7 @@ class AppManager:
         self._config_manager = get_config_manager()
         self._registry = AppRegistry()
         self._running_processes: Dict[str, subprocess.Popen] = {}
+        self.last_launch_error: str | None = None
         self._shortcut_manager = WindowsShortcutManager()
 
         # Discover installed apps
@@ -600,13 +601,29 @@ class AppManager:
         Returns:
             bool: True if launch successful
         """
+        self.last_launch_error = None
         app = self.get_app(app_id)
         if not app:
-            logger.error(f"App not found: {app_id}")
+            self.last_launch_error = f"App not found: {app_id}"
+            logger.error(self.last_launch_error)
             return False
 
         if self.is_app_running(app_id):
-            logger.warning(f"App already running: {app_id}")
+            self.last_launch_error = f"{app.name} is already running."
+            logger.warning(self.last_launch_error)
+            return False
+
+        self.refresh_process_states()
+        running_count = len(self._running_processes)
+        max_concurrent_apps = self.max_concurrent_apps
+        if running_count >= max_concurrent_apps:
+            self.last_launch_error = (
+                f"AVDeck is already running {running_count} app"
+                f"{'s' if running_count != 1 else ''}. "
+                f"The configured limit is {max_concurrent_apps}. "
+                "Close an app before opening another."
+            )
+            logger.warning(self.last_launch_error)
             return False
 
         try:
@@ -618,7 +635,10 @@ class AppManager:
 
             entry_point = app_root / (app.entry_point or "src/main.py")
             if not entry_point.exists():
-                logger.error(f"Entry point not found for {app_id}")
+                self.last_launch_error = (
+                    f"The entry point for {app.name} is missing."
+                )
+                logger.error(self.last_launch_error)
                 app.status = AppStatus.ERROR
                 return False
 
@@ -651,9 +671,25 @@ class AppManager:
             return True
 
         except Exception as e:
-            logger.error(f"Failed to launch app {app_id}: {e}")
+            self.last_launch_error = (
+                f"{app.name} could not be started: {e}"
+            )
+            logger.error(self.last_launch_error)
             app.status = AppStatus.ERROR
             return False
+
+    @property
+    def max_concurrent_apps(self) -> int:
+        """Return the configured Hub-managed app launch limit."""
+        try:
+            value = int(
+                self._config_manager.load_config("hub")
+                .get("performance", {})
+                .get("maxConcurrentApps", 2)
+            )
+        except (TypeError, ValueError):
+            value = 2
+        return min(5, max(1, value))
 
     def close_app(self, app_id: str, timeout: int = 5) -> bool:
         """
