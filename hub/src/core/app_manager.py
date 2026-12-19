@@ -646,6 +646,15 @@ class AppManager:
             env = os.environ.copy()
             env['AVDECK_HOME'] = self._resolver.get_base_path()
             env['AVDECK_APP_ID'] = app_id
+            try:
+                ai_config = self._config_manager.load_config("ai")
+                env["AVDECK_AI_HOST"] = str(ai_config["broker"]["host"])
+                env["AVDECK_AI_PORT"] = str(ai_config["broker"]["port"])
+            except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+                logger.debug(
+                    "Optional AI broker settings are unavailable for %s",
+                    app_id,
+                )
 
             # Launch app
             logger.info(f"Launching app: {app_id}")

@@ -20,6 +20,7 @@ shared/data/cache/
 shared/data/logs/
 shared/data/projects/
 shared/data/exports/
+shared/data/secrets/
 
 # Locally installed applications and packages
 apps/*

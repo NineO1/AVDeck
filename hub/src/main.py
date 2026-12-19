@@ -14,6 +14,7 @@ SOURCE_DIRECTORY = Path(__file__).resolve().parent
 
 if __package__:
     from .core.app_manager import get_app_manager
+    from .core.ai_service import AIBrokerServer, AIService
     from .core.config_manager import get_config_manager
     from .core.file_transfer import TransferCoordinator
     from .core.transfer_intake import (
@@ -33,6 +34,7 @@ else:
         sys.path.insert(0, HUB_DIRECTORY)
 
     from src.core.app_manager import get_app_manager
+    from src.core.ai_service import AIBrokerServer, AIService
     from src.core.config_manager import get_config_manager
     from src.core.file_transfer import TransferCoordinator
     from src.core.transfer_intake import (
@@ -123,6 +125,7 @@ def run(
     """Run the AVDeck desktop application."""
     services: RuntimeServices | None = None
     intake_server: TransferIntakeServer | None = None
+    ai_broker: AIBrokerServer | None = None
     close_apps_on_exit = True
 
     try:
@@ -164,6 +167,20 @@ def run(
                 f"Could not start AVDeck transfer intake: {exc}"
             ) from exc
 
+        ai_config = get_config_manager().load_config("ai")
+        ai_broker = AIBrokerServer(
+            AIService(),
+            ai_config["broker"]["host"],
+            ai_config["broker"]["port"],
+        )
+        try:
+            ai_broker.start()
+        except OSError as exc:
+            logger = get_logger(__name__)
+            logger.warning(
+                "Optional AI broker could not start: %s", exc
+            )
+
         try:
             from PyQt6.QtWidgets import QApplication
         except ImportError as exc:
@@ -203,6 +220,8 @@ def run(
         )
         return 1
     finally:
+        if ai_broker is not None:
+            ai_broker.stop()
         if intake_server is not None:
             intake_server.stop()
         if services is not None and close_apps_on_exit:

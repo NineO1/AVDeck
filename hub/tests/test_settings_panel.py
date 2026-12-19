@@ -68,6 +68,31 @@ class ConfigStub:
             },
         }
         self.saved: list[tuple[str, dict]] = []
+        self.ai = {
+            "version": "1.0.0",
+            "enabled": False,
+            "provider": "ollama",
+            "endpoint": "http://127.0.0.1:11434",
+            "model": "qwen3:8b",
+            "apiKeyName": "ai-provider",
+            "broker": {"host": "127.0.0.1", "port": 43001},
+            "performance": {
+                "profile": "balanced",
+                "maxConcurrentRequests": 1,
+                "timeoutSeconds": 180,
+                "keepAlive": "0",
+            },
+            "tasks": {
+                "captiona": {
+                    "model": "qwen3:8b",
+                    "allowedOperations": ["polish-srt", "translate"],
+                },
+                "general": {
+                    "model": "qwen3:8b",
+                    "allowedOperations": ["explain-error", "suggest"],
+                },
+            },
+        }
         self.catalog = {
             "version": "1.0.0",
             "apps": [
@@ -86,6 +111,8 @@ class ConfigStub:
             return deepcopy(self.hub)
         if name == "catalog":
             return deepcopy(self.catalog)
+        if name == "ai":
+            return deepcopy(self.ai)
         return deepcopy(self.updates)
 
     def validate_config(self, value: dict, name: str) -> bool:
@@ -116,7 +143,10 @@ class SettingsPanelTests(unittest.TestCase):
 
         panel._save()
 
-        self.assertEqual([name for name, _ in config.saved], ["hub", "updates", "theme"])
+        self.assertEqual(
+            [name for name, _ in config.saved],
+            ["hub", "updates", "theme", "ai"],
+        )
         saved_theme = dict(config.saved[2][1])
         self.assertEqual(
             saved_theme["layout"]["appRowHeight"], 76

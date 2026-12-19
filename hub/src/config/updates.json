@@ -3,7 +3,7 @@
   "enabled": false,
   "defaults": {
     "timeoutSeconds": 30,
-    "maxPackageBytes": 536870912
+    "maxPackageBytes": 2147483648
   },
   "apps": {
     "captiona": {

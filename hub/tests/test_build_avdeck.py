@@ -36,7 +36,7 @@ class BuildAvdeckTests(unittest.TestCase):
 
         self.assertEqual(output, Path("I:/fixture/build/dist/AVDeck"))
         subprocess_module.run.assert_called_once()
-        self.assertEqual(copy_tree.call_count, 3)
+        self.assertEqual(copy_tree.call_count, 4)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,34 @@
+{
+  "version": "1.0.0",
+  "enabled": false,
+  "provider": "ollama",
+  "endpoint": "http://127.0.0.1:11434",
+  "model": "qwen3.8:27b",
+  "apiKeyName": "ai-provider",
+  "broker": {
+    "host": "127.0.0.1",
+    "port": 43001
+  },
+  "performance": {
+    "profile": "efficient",
+    "maxConcurrentRequests": 1,
+    "timeoutSeconds": 180,
+    "keepAlive": "0"
+  },
+  "tasks": {
+    "captiona": {
+      "model": "qwen3.8:27b",
+      "allowedOperations": [
+        "polish-srt",
+        "translate"
+      ]
+    },
+    "general": {
+      "model": "qwen3.8:27b",
+      "allowedOperations": [
+        "explain-error",
+        "suggest"
+      ]
+    }
+  }
+}

@@ -63,6 +63,7 @@ class ConfigManager:
             'theme': 'theme_schema.json',
             'updates': 'updates_schema.json',
             'catalog': 'app_catalog_schema.json',
+            'ai': 'ai_schema.json',
             'app': 'app_schema.json'
         }
 
@@ -98,6 +99,8 @@ class ConfigManager:
             return config_dir / 'updates.json'
         elif config_name == 'catalog':
             return config_dir / 'app_catalog.json'
+        elif config_name == 'ai':
+            return config_dir / 'ai.json'
         elif config_name.startswith('app:'):
             app_id = config_name.split(':', 1)[1]
             hub_config = self.load_config('hub')
@@ -272,13 +275,34 @@ class ConfigManager:
                 'enabled': False,
                 'defaults': {
                     'timeoutSeconds': 30,
-                    'maxPackageBytes': 512 * 1024 * 1024
+                    'maxPackageBytes': 2 * 1024 * 1024 * 1024
                 },
                 'apps': {}
             },
             'catalog': {
                 'version': '1.0.0',
                 'apps': []
+            },
+            'ai': {
+                'version': '1.0.0',
+                'enabled': False,
+                'provider': 'ollama',
+                'endpoint': 'http://127.0.0.1:11434',
+                'model': 'qwen3.8:27b',
+                'apiKeyName': 'ai-provider',
+                'broker': {'host': '127.0.0.1', 'port': 43001},
+                'performance': {
+                    'profile': 'efficient',
+                    'maxConcurrentRequests': 1,
+                    'timeoutSeconds': 180,
+                    'keepAlive': '0'
+                },
+                'tasks': {
+                    'general': {
+                        'model': 'qwen3.8:27b',
+                        'allowedOperations': ['explain-error', 'suggest']
+                    }
+                }
             }
         }
 
@@ -287,7 +311,7 @@ class ConfigManager:
     @staticmethod
     def _get_schema_name(config_name: str) -> str:
         """Return the schema associated with a configuration name."""
-        if config_name in ("hub", "theme", "updates", "catalog"):
+        if config_name in ("hub", "theme", "updates", "catalog", "ai"):
             return config_name
         if config_name == "app" or config_name.startswith("app:"):
             return "app"

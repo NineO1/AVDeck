@@ -89,10 +89,14 @@ def build() -> Path:
         PROJECT_ROOT / "shared" / "templates",
         output_root / "shared" / "templates",
     )
+    _copy_runtime_tree(
+        PROJECT_ROOT / "shared" / "python",
+        output_root / "shared" / "python",
+    )
     shutil.copy2(PROJECT_ROOT / "VERSION", output_root / "VERSION")
 
     (output_root / "apps").mkdir(parents=True, exist_ok=True)
-    for directory in ("projects", "cache", "exports", "logs"):
+    for directory in ("projects", "cache", "exports", "logs", "secrets"):
         (output_root / "shared" / "data" / directory).mkdir(
             parents=True, exist_ok=True
         )

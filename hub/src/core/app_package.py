@@ -16,8 +16,8 @@ from ..utils.path_resolver import get_resolver
 
 
 MANIFEST_NAME = "manifest.json"
-MAX_TOTAL_UNCOMPRESSED_SIZE = 512 * 1024 * 1024
-MAX_FILE_UNCOMPRESSED_SIZE = 256 * 1024 * 1024
+MAX_TOTAL_UNCOMPRESSED_SIZE = 2 * 1024 * 1024 * 1024
+MAX_FILE_UNCOMPRESSED_SIZE = 512 * 1024 * 1024
 
 
 class AppPackageError(ValueError):

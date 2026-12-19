@@ -27,6 +27,7 @@ AVDeck is under active development. The current foundation includes:
 - HTTPS update manifests, bounded downloads, and package verification
 - Explicit manual update checks and confirmation from app cards
 - Background, metadata-only update checks with per-app status and errors
+- Optional shared Ollama/OpenAI-compatible assistance with local secret storage
 - Verified inter-app transfer manifests and capability matching
 - Standalone app handoff by command-line launch or localhost IPC
 - Source-app transfer intake by `--submit-transfer`
@@ -169,6 +170,25 @@ destination's declared capabilities, and either launches the destination with
 instance. Start from
 [`shared/templates/transfer_manifest_template.json`](shared/templates/transfer_manifest_template.json)
 when implementing an app's Send-to button.
+
+## Optional AI assistance
+
+AVDeck includes an optional localhost AI broker for all independent apps. It is
+disabled by default, so Ollama and API-backed providers are never required to
+run the suite. Enable and configure it in **Settings → AI Assistance**.
+
+- Local default: Ollama at `http://127.0.0.1:11434`
+- Current tested model: `qwen3.8:27b`
+- Requests are user-triggered and budgeted by the Hub
+- `keep_alive` defaults to `0` to release the model after one-shot work
+- Captiona unloads Whisper before requesting subtitle cleanup or translation
+- OpenAI-compatible API keys are Windows-DPAPI protected under
+  `shared/data/secrets/` and never included in app packages
+
+Independent apps use
+[`shared/python/avdeck_ai.py`](shared/python/avdeck_ai.py). If AVDeck AI,
+Ollama, or the selected model is unavailable, app AI controls remain disabled
+and the non-AI workflows continue normally.
 
 ## Independent Windows app shortcuts
 
