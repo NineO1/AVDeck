@@ -135,6 +135,21 @@ limits download size, verifies SHA-256, asks for confirmation, and applies a
 newer version transactionally. Compatible app settings are retained; shared
 projects and exports remain untouched; failures restore the previous version.
 
+Generate a real GitHub Release manifest from a built package with:
+
+```powershell
+python hub\tools\build_update_manifest.py .\build\packages\avdeck-demo-1.0.0.avdapp `
+  --output .\build\release\avdeck-demo-latest.json `
+  --release-tag avdeck-demo-1.0.0
+```
+
+Upload the `.avdapp` to that release tag, then upload the generated
+`avdeck-demo-latest.json` to the dedicated `avdeck-updates` release. Keep that
+rolling release and replace each app's manifest asset when a new version is
+published. This gives every app an independent manifest URL without depending
+on GitHub's global latest release. App sources remain disabled until their
+matching release assets exist.
+
 Credentials, signing keys, and environment-specific paths must never be
 committed.
 

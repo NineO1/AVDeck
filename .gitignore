@@ -12,6 +12,7 @@ venv/
 # AVDeck runtime build output
 build/dist/
 build/temp/
+build/release/
 *.spec
 
 # Runtime user data

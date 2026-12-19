@@ -51,7 +51,14 @@ class ConfigManagerTests(unittest.TestCase):
         self.assertFalse(update_config["enabled"])
         self.assertEqual(
             set(update_config["apps"]),
-            {"captiona", "isola", "transcod", "siphon", "midia"},
+            {
+                "captiona",
+                "isola",
+                "transcod",
+                "siphon",
+                "midia",
+                "avdeck-demo",
+            },
         )
         for source in update_config["apps"].values():
             self.assertFalse(source["enabled"])

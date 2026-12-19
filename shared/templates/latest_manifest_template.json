@@ -3,9 +3,9 @@
   "appId": "captiona",
   "latestVersion": "1.0.0",
   "minimumHubVersion": "0.1.0",
-  "packageUrl": "https://github.com/OWNER/REPOSITORY/releases/download/captiona-1.0.0/captiona-1.0.0.avdapp",
+  "packageUrl": "https://github.com/NineO1/AVDeck/releases/download/captiona-1.0.0/captiona-1.0.0.avdapp",
   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "packageBytes": 1,
-  "releaseNotesUrl": "https://github.com/OWNER/REPOSITORY/releases/tag/captiona-1.0.0",
+  "releaseNotesUrl": "https://github.com/NineO1/AVDeck/releases/tag/captiona-1.0.0",
   "releasedAt": "2026-01-01T00:00:00Z"
 }

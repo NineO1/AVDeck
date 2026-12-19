@@ -9,27 +9,32 @@
     "captiona": {
       "enabled": false,
       "provider": "github-releases",
-      "manifestUrl": "https://example.invalid/AVDeck-Apps/captiona/latest.json"
+      "manifestUrl": "https://github.com/NineO1/AVDeck/releases/download/avdeck-updates/captiona-latest.json"
     },
     "isola": {
       "enabled": false,
       "provider": "github-releases",
-      "manifestUrl": "https://example.invalid/AVDeck-Apps/isola/latest.json"
+      "manifestUrl": "https://github.com/NineO1/AVDeck/releases/download/avdeck-updates/isola-latest.json"
     },
     "transcod": {
       "enabled": false,
       "provider": "github-releases",
-      "manifestUrl": "https://example.invalid/AVDeck-Apps/transcod/latest.json"
+      "manifestUrl": "https://github.com/NineO1/AVDeck/releases/download/avdeck-updates/transcod-latest.json"
     },
     "siphon": {
       "enabled": false,
       "provider": "github-releases",
-      "manifestUrl": "https://example.invalid/AVDeck-Apps/siphon/latest.json"
+      "manifestUrl": "https://github.com/NineO1/AVDeck/releases/download/avdeck-updates/siphon-latest.json"
     },
     "midia": {
       "enabled": false,
       "provider": "github-releases",
-      "manifestUrl": "https://example.invalid/AVDeck-Apps/midia/latest.json"
+      "manifestUrl": "https://github.com/NineO1/AVDeck/releases/download/avdeck-updates/midia-latest.json"
+    },
+    "avdeck-demo": {
+      "enabled": false,
+      "provider": "github-releases",
+      "manifestUrl": "https://github.com/NineO1/AVDeck/releases/download/avdeck-updates/avdeck-demo-latest.json"
     }
   }
 }
