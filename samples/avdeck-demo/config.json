@@ -1,0 +1,31 @@
+{
+  "appId": "avdeck-demo",
+  "version": "1.0.0",
+  "name": "AVDeck Demo",
+  "description": "A lightweight end-to-end package and lifecycle demo.",
+  "installed": false,
+  "entryPoint": "src/main.py",
+  "shortcut": {
+    "displayName": "AVDeck Demo",
+    "startMenuFolder": "AVDeck",
+    "iconPath": "assets/AVDeck-Demo.ico",
+    "arguments": [],
+    "workingDirectory": "."
+  },
+  "settings": {
+    "general": {
+      "welcomeMessage": "AVDeck demo is ready."
+    },
+    "appearance": {},
+    "performance": {}
+  },
+  "paths": {
+    "appRoot": "avdeck-demo",
+    "configFile": "config.json",
+    "dataDir": "shared/data/projects/avdeck-demo"
+  },
+  "capabilities": {
+    "acceptsFrom": [],
+    "outputTypes": []
+  }
+}

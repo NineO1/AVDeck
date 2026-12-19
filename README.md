@@ -112,6 +112,17 @@ The builder validates the app config and entry point, excludes common secrets
 and generated caches, calculates SHA-256 values, includes handoff/shortcut
 metadata, and validates the generated `.avdapp` before success.
 
+An end-to-end demo app is available in `samples/avdeck-demo`. Build its
+package with:
+
+```powershell
+python hub\tools\build_app_package.py .\samples\avdeck-demo --output .\build\packages
+```
+
+The generated package exercises installation, managed shortcut creation,
+launching, updating, and uninstallation. Run the app's non-GUI smoke test from
+the Hub launch flow with `--avdeck-smoke-test`.
+
 ## Updates
 
 The update registry supports GitHub Releases and generic HTTPS manifests.
