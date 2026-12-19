@@ -12,7 +12,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HUB_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HUB_ROOT))
 
-from PyQt6.QtWidgets import QApplication, QFrame, QMessageBox
+from PyQt6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QMessageBox,
+    QPushButton,
+)
 
 from src.core.app_manager import get_app_manager
 from src.core.config_manager import get_config_manager
@@ -95,7 +100,9 @@ class MainWindowTests(unittest.TestCase):
         self, question: Mock, information: Mock
     ) -> None:
         app = SimpleNamespace(
-            appId="captiona", name="Captiona", version="1.0.0"
+            appId="captiona",
+            name="Captiona",
+            version="1.0.0",
         )
         manifest = SimpleNamespace(
             latest_version="2.0.0",
@@ -143,7 +150,9 @@ class MainWindowTests(unittest.TestCase):
 
     def test_request_launch_updates_running_controls(self) -> None:
         app = SimpleNamespace(
-            appId="captiona", name="Captiona", version="1.0.0"
+            appId="captiona",
+            name="Captiona",
+            version="1.0.0",
         )
 
         with (
@@ -213,6 +222,53 @@ class MainWindowTests(unittest.TestCase):
             self.window.settings_page,
         )
         self.assertTrue(self.window.settings_nav.isChecked())
+
+    @patch("src.ui.main_window.QMessageBox.information")
+    def test_background_update_results_populate_badges_and_page(
+        self, information: Mock
+    ) -> None:
+        manifest = SimpleNamespace(
+            latest_version="2.0.0",
+            minimum_hub_version=None,
+            release_notes_url="https://example.com/notes",
+        )
+        app = SimpleNamespace(
+            appId="captiona",
+            name="Captiona",
+            version="1.0.0",
+            app_root="apps/captiona",
+        )
+        self.window._pending_update_checks = {"captiona"}
+        self.window._show_update_check_result = True
+
+        with (
+            patch.object(
+                self.window.runtime.app_manager,
+                "get_installed_apps",
+                return_value=[app],
+            ),
+            patch.object(
+                self.window.runtime.app_manager,
+                "get_app",
+                return_value=app,
+            ),
+        ):
+            self.window._apply_update_check_results(
+                {"captiona": manifest}, {}
+            )
+            self.window._render_updates()
+
+        self.assertEqual(
+            self.window._update_available, {"captiona": "2.0.0"}
+        )
+        update_buttons = [
+            button
+            for button in self.window.updates_page.findChildren(QPushButton)
+            if button.text() == "Update"
+        ]
+        self.assertEqual(len(update_buttons), 1)
+        self.assertFalse(self.window.updates_badge.isHidden())
+        information.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -54,6 +54,18 @@ class DownloadedUpdate:
     package_path: Path
 
 
+def parse_semantic_version(version: str) -> tuple[int, int, int]:
+    """Return a comparable three-part semantic version."""
+    parts = version.strip().split(".")
+    if (
+        len(parts) != 3
+        or any(not part.isdigit() for part in parts)
+        or any(part != "0" and part.startswith("0") for part in parts)
+    ):
+        raise ValueError(f"Invalid semantic version: {version!r}")
+    return tuple(int(part) for part in parts)
+
+
 class UpdateClient:
     """Fetch and verify update data without modifying installed apps."""
 
@@ -73,6 +85,28 @@ class UpdateClient:
             url, MANIFEST_LIMIT_BYTES, timeout, "update manifest"
         )
         return validate_update_manifest(raw_manifest, expected_app_id=app_id)
+
+    def updates_enabled(self) -> bool:
+        """Return whether the online update registry permits checks."""
+        registry = self._config_manager.load_config("updates")
+        return bool(registry.get("enabled", False))
+
+    def check_available_apps(
+        self, installed_versions: Mapping[str, str]
+    ) -> tuple[dict[str, UpdateManifest], dict[str, str]]:
+        """Check installed apps and retain independent per-app failures."""
+        available: dict[str, UpdateManifest] = {}
+        failures: dict[str, str] = {}
+        for app_id, current_version in installed_versions.items():
+            try:
+                manifest = self.check_app(app_id)
+                if manifest is not None and parse_semantic_version(
+                    manifest.latest_version
+                ) > parse_semantic_version(current_version):
+                    available[app_id] = manifest
+            except (UpdateClientError, OSError, ValueError) as exc:
+                failures[app_id] = str(exc)
+        return available, failures
 
     def download_app(self, app_id: str) -> DownloadedUpdate | None:
         """Download and checksum a package, returning a temporary file."""

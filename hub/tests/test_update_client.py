@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -142,6 +143,43 @@ class UpdateClientTests(unittest.TestCase):
         with self.assertRaisesRegex(UpdateClientError, "HTTPS"):
             client.check_app("captiona")
         self.assertEqual(opener.requests, [])
+
+    def test_check_available_apps_isolates_source_failures(self) -> None:
+        client, _ = self._client()
+        available = SimpleNamespace(latest_version="2.0.0")
+        with patch.object(
+            client,
+            "check_app",
+            side_effect=[
+                available,
+                UpdateClientError("server unavailable"),
+                None,
+            ],
+        ):
+            manifests, failures = client.check_available_apps(
+                {
+                    "captiona": "1.0.0",
+                    "isola": "1.0.0",
+                    "transcod": "1.0.0",
+                }
+            )
+
+        self.assertEqual(manifests, {"captiona": available})
+        self.assertEqual(
+            failures,
+            {"isola": "server unavailable"},
+        )
+
+    def test_check_available_apps_ignores_current_versions(self) -> None:
+        client, _ = self._client()
+        manifest = SimpleNamespace(latest_version="1.0.0")
+        with patch.object(client, "check_app", return_value=manifest):
+            manifests, failures = client.check_available_apps(
+                {"captiona": "1.0.0"}
+            )
+
+        self.assertEqual(manifests, {})
+        self.assertEqual(failures, {})
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ AVDeck is under active development. The current foundation includes:
 - Rollback-safe version updates with compatible setting preservation
 - HTTPS update manifests, bounded downloads, and package verification
 - Explicit manual update checks and confirmation from app cards
+- Background, metadata-only update checks with per-app status and errors
 - Verified inter-app transfer manifests and capability matching
 - Standalone app handoff by command-line launch or localhost IPC
 - Source-app transfer intake by `--submit-transfer`
